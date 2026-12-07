@@ -47,12 +47,14 @@ The screenshots use the replay demo's sample callsigns and routes.
 - **Airline logos** — carrier logo on cards, hero banner and map popups (Kiwi.com public CDN).
 - **Most-overhead hero banner** — spotlights the plane you are most likely to notice (low and heading towards you) with its vector art, route and progress (the LED-wall vibe).
 - **"Overhead now" alert** — full-screen alert when a plane is within ~3 km overhead, with the aircraft art, route, progress and live stats. It **dismisses itself after 1 minute** by default, with a live "Dismiss in M:SS" countdown; pick 30s / 2 / 5 min, or **Stays open**, in ⚙ Settings.
-- **Wall mode** — a full-screen display for a TV, Raspberry Pi or spare monitor: a big clock, the nearest flights in turn with large aircraft art, and a scrolling ticker of everything else. It keeps the screen awake where the browser allows. Open it with the 🖥 button, or load `http://localhost:5050/?wall=1` (handy with a kiosk-mode browser); press Esc or ✕ to leave.
+- **Wall mode** — a full-screen display for a TV, Raspberry Pi or spare monitor: a big clock, the best-placed flights in turn (planes in the air before parked ones) with large aircraft art, and a scrolling ticker of everything else. It keeps the screen awake where the browser allows. Open it with the 🖥 button, or load `http://localhost:5050/?wall=1` (handy with a kiosk-mode browser); press Esc or ✕ to leave.
 - **Works on phones** — on narrow screens the header controls fold into a ☰ panel.
 - **Emergency and watchlist alerts** — a banner, sound and notification when a plane squawks 7500, 7600 or 7700, or matches your [watchlist](#watchlist) of callsigns, registrations, types or airlines. Search and filters never hide an alert.
 - **New-version alert** — tells you when a newer release is out, with a link to what's new (in the browser, and in the console when you start the server). Turn it off with `OFW_UPDATE_CHECK=0`. See [Update notifications](#update-notifications).
-- **Sound ping** — chime when a new flight enters your radius (**on by default**; toggle in the header).
-- **Browser notifications** — desktop notifications for **new flights**, **overhead only**, or **both** (**defaults to Both**; prompts for permission on first load, change or disable in ⚙ Settings).
+- **Sound ping** — chime when a new airborne flight enters your radius or a plane takes off (**on by default**; toggle in the header). Parked aircraft never ping.
+- **Browser notifications** — desktop notifications for **new flights**, **overhead only**, or **both**. **Off until you turn them on**: after the first flights load, a one-time **Get alerts** button asks for permission, or pick a mode in ⚙ Settings.
+- **Honest status** — if OpenSky stops answering or its limit runs out, a banner says when the data shown is from and when the app will retry. Flights are dimmed once the data is over 5 minutes old, so a wall screen never looks live when it isn't.
+- **Remembers your choices** — sound, notifications, overhead alert timing, sort and view are kept in this browser across reloads.
 - **Readable map** — altitude colours with a legend, optional callsign labels, keep a plane centred, and an altitude chart in each popup.
 - **Keyboard shortcuts** — `/` search, `V` next view, `L` labels, `C` keep centred.
 - **Table view** — click a column to sort (your choice is remembered), or a flight to open it on the map. On phones, the Reg, Heading and Squawk columns are hidden.
@@ -60,7 +62,7 @@ The screenshots use the replay demo's sample callsigns and routes.
 - **Flight phase and units** — climbing, cruising, on approach and so on, with a choice of aviation, metric or mixed units and km, miles or nautical miles (⚙ Settings).
 - **Sort** — sort by distance / most overhead / altitude / airline, and a hide-on-ground toggle (labelled header controls). The **Hide ground** toggle is remembered across reloads.
 - **Climb/descent + squawk** — ▲/▼ vertical-rate indicator and transponder squawk code.
-- **Browser geolocation** — centres on you automatically, with a manual lat/lon entry and click-to-set fallback (no config file).
+- **Browser geolocation or place search** — centres on you automatically, or search for a town, city or airport (or paste coordinates) while the permission prompt is still open. Map click also works. No config file.
 - **Save location** — optional **Save location** checkbox in ⚙ Settings remembers your location in this browser and reuses it on the next visit, so a manually entered lat/lon does not have to be re-typed after every reload. Off by default; unticking it deletes the stored coordinates. The saved copy stays in the browser. The current location is still used to fetch flights (see [Privacy](#privacy)).
 - **Adjustable radius** — change the search radius live from the header.
 - **OpenSky account, in-app** — add optional free OpenSky credentials from a ⚙ Settings panel for a higher rate limit (validated live; no restart).
@@ -146,14 +148,14 @@ Location and radius are set in the browser (no config file needed):
 
 | Setting | Where | Notes |
 |---|---|---|
-| Location | Browser geolocation, manual lat/lon entry, or map click | Detected automatically on first load; tick **Save location** in ⚙ Settings to reuse it next time |
-| Search radius | Radius input in the header (default **10 km**) | Change it live; flights re-fetch immediately. Always in km, whichever units you choose |
+| Location | Browser geolocation, place search, coordinates, or map click | Detected automatically on first load; tick **Save location** in ⚙ Settings to reuse it next time |
+| Search radius | Radius input in the header (default **10 km**, up to 250 km) | Change it live; flights re-fetch immediately. Always in km, whichever units you choose |
 | Units | ⚙ Settings | Aviation (ft, kts), metric (m, km/h) or mixed (ft, km/h), plus km, miles or nautical miles |
-| Browser notifications | ⚙ Settings | Off, new flights, overhead only, or both (default) |
-| Overhead alert | ⚙ Settings | Stays open, or dismisses after 30 s, 1 min (default), 2 min or 5 min |
+| Browser notifications | ⚙ Settings, or the one-time **Get alerts** button | Off (default), new flights, overhead only, or both. Remembered in this browser |
+| Overhead alert | ⚙ Settings | Stays open, or dismisses after 30 s, 1 min (default), 2 min or 5 min. Remembered |
 | Watchlist | ⚙ Settings | See [Watchlist](#watchlist) |
-| Sound | 🔔 button in the header | On by default; browsers need one click on the page before the first ping |
-| Filters, sort, Hide ground | Header | Filters and Hide ground are remembered in this browser |
+| Sound | 🔔 button in the header | On by default and remembered; browsers need one click on the page before the first ping |
+| Filters, sort, Hide ground, view | Header | All remembered in this browser |
 
 The only server-side settings are optional environment variables (or a `.env` file — see `.env.example`):
 
@@ -162,8 +164,18 @@ The only server-side settings are optional environment variables (or a `.env` fi
 | `OPENSKY_CLIENT_ID` / `OPENSKY_CLIENT_SECRET` | unset | Free OpenSky account for a higher rate limit (below) |
 | `OFW_UPDATE_CHECK` | `1` | Set to `0` to never ask GitHub whether a newer release exists |
 | `OFW_DATA_DIR` | next to `app.py` (`/data` in Docker) | Folder for credentials saved from ⚙ Settings |
+| `OFW_HOST` | `127.0.0.1` | `python app.py` only: the address to listen on. Set `0.0.0.0` to open it from a TV, Pi or phone on your network (see [Other devices](#use-it-from-a-tv-pi-or-phone)). Docker always listens on all addresses |
+| `OFW_REMOTE_CONFIG` | unset | Set to `1` to let other devices change the OpenSky credentials in ⚙ Settings. By default only the machine running the app can |
 | `FLASK_DEBUG` | unset | Set to `1` for Flask's debugger and auto-reload, for development only |
-| `PORT` | `5050` | Docker image only: the port the container listens on. `python app.py` always uses 5050 |
+| `PORT` | `5050` | The port to listen on, for `python app.py` and the Docker image |
+
+### Use it from a TV, Pi or phone
+
+`python app.py` only listens on this machine. To open it from another device, start it with `OFW_HOST=0.0.0.0` (Docker already listens on all addresses), then browse to `http://<this machine's LAN IP>:5050`.
+
+- **Location and notifications need HTTPS** on anything but `localhost`, so on another device the browser won't share its location or show notifications. Search for your town in the location prompt instead, and tick **Save location** in ⚙ Settings.
+- **Credentials can only be changed from the machine running the app**, so other people on your network can't swap or delete them. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
+- Anyone on your network can open the dashboard, and each open page uses your OpenSky credits. Tabs in the background pause unless wall mode or notifications are on.
 
 ### Watchlist
 
@@ -226,7 +238,7 @@ Restart the server; it prints `OpenSky access: authenticated (OAuth)` on startup
 
 ## Data Sources
 
-All sources are **free**. The server contacts OpenSky, hexdb.io, adsbdb.com and GitHub; your browser loads the images, map and map library directly. Only OpenSky optionally uses a (free) account for a higher rate limit; everything else is keyless.
+All sources are **free**. The server contacts OpenSky, hexdb.io, adsbdb.com and GitHub; your browser loads the images, map and map library directly, and calls Open-Meteo only when you search for a place. Only OpenSky optionally uses a (free) account for a higher rate limit; everything else is keyless.
 
 | Source | What it provides | URL |
 |---|---|---|
@@ -237,6 +249,7 @@ All sources are **free**. The server contacts OpenSky, hexdb.io, adsbdb.com and 
 | airport-data.com | Aircraft photos, linked from adsbdb.com's records | `image.airport-data.com` |
 | OpenStreetMap | Map tiles | `tile.openstreetmap.org` |
 | unpkg | The Leaflet map library | `unpkg.com/leaflet@1.9.4` |
+| Open-Meteo | Place search in the location prompt (free, non-commercial use; data from GeoNames) | `geocoding-api.open-meteo.com/v1/search` |
 | GitHub API | Latest release, for the new-version alert (cached 6 h; opt out with `OFW_UPDATE_CHECK=0`) | `api.github.com/repos/dilshanonline/OpenFlightWall/releases/latest` |
 
 ### Privacy
@@ -249,6 +262,7 @@ There are no accounts, analytics or telemetry, but the app does need to ask thes
 | hexdb.io, adsbdb.com | The aircraft hex codes and callsigns near you |
 | GitHub | Your running version, unless `OFW_UPDATE_CHECK=0` |
 | OpenStreetMap | The map tiles for the area you view |
+| Open-Meteo | The place name you type into the location search, only when you search |
 | Kiwi.com, airport-data.com, unpkg | Requests for logos, photos and the map library |
 
 Your location goes from the browser to your own OpenFlightWall server on each refresh. The app doesn't save it there, though `python app.py` prints each request, including the coordinates, to its console. Credentials saved from ⚙ Settings are stored in plain text on that server.
@@ -330,7 +344,7 @@ Routes and aircraft types are cached server-side for 1 hour (they rarely change)
 - The 30 s server-side cache prevents this under normal use
 - Avoid changing the **radius** rapidly (the input is debounced, but each distinct radius is a separate request)
 - For a much higher limit, add free OpenSky credentials — see *Configuration → Optional: OpenSky account* above
-- The app serves the last results and auto-retries on the next 30 s poll
+- The app keeps showing the last results with a banner saying how old they are and when it will retry, and dims them after 5 minutes
 
 **Aircraft showing as "Unknown aircraft" or "Route unavailable"**
 - hexdb.io / adsbdb.com don't have every registration or callsign — this is expected and harmless
@@ -346,18 +360,25 @@ Routes and aircraft types are cached server-side for 1 hour (they rarely change)
 - Run the container with a volume so they survive being replaced: `-v openflightwall-data:/data`
 
 **Location not detected / map shows the wrong place**
-- A prompt will appear to enter your latitude/longitude manually
+- Search for your town, city or airport in the location prompt, or open **Enter coordinates**
 - Or open the **Map** view and click anywhere to drop your location
 - macOS: enable **System Settings → Privacy & Security → Location Services** for your browser
 - If you clicked *Block*, re-allow location via the 🔒/ⓘ icon in the address bar
-- Use `http://localhost:5050` (not a LAN IP) — geolocation needs a secure context. On another device, such as a wall screen, enter the location manually and tick **Save location**
+- Use `http://localhost:5050` (not a LAN IP) — geolocation needs a secure context. On another device, such as a wall screen, search for your location and tick **Save location**
 
 **Browser notifications not appearing**
+- Notifications are off until you turn them on: use the **Get alerts** button or pick a mode in ⚙ Settings
 - A ⚠ in the header, repeated beside **Browser notifications** in ⚙ Settings, names whichever layer is blocking — hover it
 - macOS: System Settings → **Notifications** → your browser must have *Allow Notifications* on and an alert style other than **None**; also turn off any **Focus / Do Not Disturb** mode
 - The browser can report success while the OS silently drops the banner — that is what the ⚠ detects
 - Re-allow notifications via the 🔒/ⓘ icon in the address bar if you previously blocked them
 - Use `http://localhost:5050` (not a LAN IP) — notifications need a secure context, same as geolocation
+
+**Can't open the dashboard from another device**
+- Start it with `OFW_HOST=0.0.0.0` — see [Use it from a TV, Pi or phone](#use-it-from-a-tv-pi-or-phone)
+
+**"Credentials can only be changed from the machine running OpenFlightWall"**
+- Open ⚙ Settings on that machine at `http://localhost:5050`, or start the app with `OFW_REMOTE_CONFIG=1`
 
 **Server error on startup**
 - Ensure the uv environment is installed and current: `uv sync`

@@ -44,6 +44,9 @@ app = Flask(__name__)
 
 # Default search radius (km) offered by the UI; the user can change it live.
 DEFAULT_RADIUS_KM = 10.0
+# Largest radius the server will query. Bigger boxes cost more OpenSky credits
+# and mean enriching hundreds of aircraft through community-run APIs.
+MAX_RADIUS_KM = 250.0
 
 OPENSKY_BASE = "https://opensky-network.org"
 OPENSKY_TOKEN_URL = (
@@ -74,6 +77,12 @@ def _read_app_version() -> str:
 
 
 APP_VERSION = _read_app_version()
+
+# Sent with every upstream request, so the community-run APIs can tell who is
+# calling and how to reach the project.
+HTTP_HEADERS = {
+    "User-Agent": f"OpenFlightWall/{APP_VERSION} (+https://github.com/{GITHUB_REPO})",
+}
 _version_cache = {"latest": None, "url": None, "ts": 0.0, "ttl": 0}
 
 # OpenSky OAuth credentials (client_credentials flow). Keyless by default; can be
@@ -93,6 +102,7 @@ _opensky_rate = {
     "authenticated": {"remaining": None, "ts": 0.0},
     "last_mode": "anonymous",
     "retry_after": None,
+    "retry_at": 0.0,   # epoch seconds when OpenSky said to retry (0 = unknown)
 }
 
 
@@ -107,6 +117,7 @@ def _record_rate(bucket: str, resp) -> None:
     ra = resp.headers.get("X-Rate-Limit-Retry-After-Seconds")
     if ra is not None and ra.lstrip("-").isdigit():
         _opensky_rate["retry_after"] = int(ra)
+        _opensky_rate["retry_at"] = now + int(ra)
 
 
 def _load_creds() -> None:
@@ -183,6 +194,7 @@ def _opensky_fetch_token(client_id: str, client_secret: str) -> tuple[str, float
                 "client_id": client_id,
                 "client_secret": client_secret,
             },
+            headers=HTTP_HEADERS,
             timeout=10,
         )
         if resp.status_code == 200:
@@ -313,13 +325,14 @@ def fetch_state_vectors(center_lat: float, center_lon: float, radius_km: float) 
 
     # Use the free anonymous bucket first to conserve account credits; only fall
     # back to the authenticated (keyed) bucket if anonymous is rate-limited (429).
-    resp = requests.get(url, timeout=15)
+    resp = requests.get(url, headers=HTTP_HEADERS, timeout=15)
     _record_rate("anonymous", resp)
     mode = "anonymous"
     if resp.status_code == 429 and have_creds:
         token = _opensky_token_get()
         if token:
-            resp = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=15)
+            resp = requests.get(url, headers={**HTTP_HEADERS, "Authorization": f"Bearer {token}"},
+                                timeout=15)
             _record_rate("authenticated", resp)
             mode = "authenticated"
     _opensky_rate["last_mode"] = mode
@@ -391,7 +404,8 @@ def get_aircraft_type(icao24: str) -> str:
     code = ""
     ttl = TYPE_FAIL_TTL
     try:
-        resp = requests.get(f"{HEXDB_BASE}/api/v1/aircraft/{icao24}", timeout=5)
+        resp = requests.get(f"{HEXDB_BASE}/api/v1/aircraft/{icao24}",
+                            headers=HTTP_HEADERS, timeout=5)
         if resp.status_code == 200:
             code = resp.json().get("ICAOTypeCode", "") or ""
             ttl = ROUTE_CACHE_TTL
@@ -454,7 +468,8 @@ def get_route(callsign: str) -> dict:
 
     result = dict(empty)
     try:
-        resp = requests.get(f"{ADSBDB_BASE}/v0/callsign/{callsign}", timeout=5)
+        resp = requests.get(f"{ADSBDB_BASE}/v0/callsign/{callsign}",
+                            headers=HTTP_HEADERS, timeout=5)
         if resp.status_code == 200:
             route = resp.json().get("response", {}).get("flightroute", {})
             origin = route.get("origin")
@@ -499,7 +514,8 @@ def get_aircraft_details(icao24: str) -> dict:
 
     result = dict(empty)
     try:
-        resp = requests.get(f"{ADSBDB_BASE}/v0/aircraft/{icao24}", timeout=5)
+        resp = requests.get(f"{ADSBDB_BASE}/v0/aircraft/{icao24}",
+                            headers=HTTP_HEADERS, timeout=5)
         if resp.status_code == 200:
             ac = resp.json().get("response", {}).get("aircraft", {}) or {}
             result = {
@@ -661,8 +677,7 @@ def get_latest_version():
         return _version_cache["latest"], _version_cache["url"]
 
     latest, url = None, None
-    headers = {"Accept": "application/vnd.github+json",
-               "User-Agent": f"OpenFlightWall/{APP_VERSION}"}
+    headers = {**HTTP_HEADERS, "Accept": "application/vnd.github+json"}
     try:
         resp = requests.get(f"{GITHUB_API}/releases/latest", headers=headers, timeout=5)
         if resp.status_code == 200:
@@ -699,6 +714,40 @@ def version_info() -> dict:
     }
 
 
+def _json_with_headers(data, status=200, headers=None):
+    resp = jsonify(data)
+    resp.status_code = status
+    for k, v in (headers or {}).items():
+        resp.headers[k] = v
+    return resp
+
+
+def _stale_response(cached, reason: str, now: float):
+    """Serve cached flights after a failed refresh, saying how old they are.
+
+    The body stays a plain JSON array (the demo and API users rely on that);
+    the staleness signal travels in X-OFW-* headers instead.
+    """
+    headers = {
+        "X-OFW-Stale": reason,
+        "X-OFW-Data-Age": str(int(now - cached["ts"])),
+    }
+    retry_at = _opensky_rate.get("retry_at") or 0
+    if retry_at > now:
+        headers["X-OFW-Retry-After"] = str(int(retry_at - now))
+    return _json_with_headers(cached["data"], headers=headers)
+
+
+def _friendly_error(exc: Exception) -> str:
+    """Turn an upstream exception into a message worth showing to a person."""
+    if isinstance(exc, requests.Timeout):
+        return ("OpenSky didn't answer. It blocks some cloud/datacenter networks, "
+                "or it may be down.")
+    if isinstance(exc, requests.ConnectionError):
+        return "Can't reach OpenSky. Check this machine's internet connection."
+    return "Unexpected error fetching flights (see the server log)."
+
+
 @app.route("/api/flights")
 def api_flights():
     # Location + radius come from query params (browser geolocation / UI).
@@ -713,6 +762,11 @@ def api_flights():
         radius = float(request.args.get("radius", DEFAULT_RADIUS_KM))
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid lat/lon/radius"}), 400
+    if not all(math.isfinite(v) for v in (lat, lon, radius)):
+        return jsonify({"error": "Invalid lat/lon/radius"}), 400
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return jsonify({"error": "Latitude must be -90..90 and longitude -180..180"}), 400
+    radius = min(max(radius, 1.0), MAX_RADIUS_KM)
 
     # Cache keyed by rounded location so distinct clients don't collide.
     key = (round(lat, 3), round(lon, 3), round(radius, 1))
@@ -720,27 +774,34 @@ def api_flights():
     _prune_caches(now)
     cached = _cache.get(key)
     if cached is not None and (now - cached["ts"]) < CACHE_TTL:
-        return jsonify(cached["data"])
+        return _json_with_headers(cached["data"],
+                                  headers={"X-OFW-Data-Age": str(int(now - cached["ts"]))})
 
     with _fetch_lock_for(key):
         # Another request may have filled the cache while this one waited.
         now = time.time()
         cached = _cache.get(key)
         if cached is not None and (now - cached["ts"]) < CACHE_TTL:
-            return jsonify(cached["data"])
+            return _json_with_headers(cached["data"],
+                                      headers={"X-OFW-Data-Age": str(int(now - cached["ts"]))})
         try:
             data = fetch_flights(lat, lon, radius)
             _cache[key] = {"data": data, "ts": now}
-            return jsonify(data)
+            return _json_with_headers(data, headers={"X-OFW-Data-Age": "0"})
         except OpenSkyRateLimit as exc:
-            # Serve slightly stale data if we have any; otherwise report the limit.
+            # Serve stale data if we have any (labelled as such); otherwise report the limit.
             if cached is not None:
-                return jsonify(cached["data"])
-            return jsonify({"error": str(exc), "rate_limited": True}), 429
+                return _stale_response(cached, "rate_limit", now)
+            headers = {}
+            retry_at = _opensky_rate.get("retry_at") or 0
+            if retry_at > now:
+                headers["X-OFW-Retry-After"] = str(int(retry_at - now))
+            return _json_with_headers({"error": str(exc), "rate_limited": True}, 429, headers)
         except Exception as exc:
+            print(f"Error fetching flights: {exc!r}", flush=True)
             if cached is not None:
-                return jsonify(cached["data"])   # fall back to stale data on any error
-            return jsonify({"error": str(exc)}), 500
+                return _stale_response(cached, "error", now)
+            return jsonify({"error": _friendly_error(exc)}), 500
 
 
 @app.route("/")
@@ -754,6 +815,46 @@ def api_version():
     return jsonify(version_info())
 
 
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+def _hostname(value: str) -> str:
+    """Hostname from a Host header or an Origin URL ('http://a:5050' → 'a')."""
+    v = (value or "").strip().lower()
+    if "://" in v:
+        v = v.split("://", 1)[1]
+    v = v.split("/", 1)[0]
+    if v.startswith("["):                     # IPv6 literal, keep the brackets
+        return v.split("]", 1)[0] + "]"
+    return v.rsplit(":", 1)[0] if ":" in v else v
+
+
+def remote_config_enabled() -> bool:
+    return os.environ.get("OFW_REMOTE_CONFIG", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _config_write_allowed() -> bool:
+    """Only the machine running the app may change credentials (unless opted out).
+
+    Loopback clients always pass. Docker port-publishing hides loopback behind
+    the bridge address, so a request addressed to localhost (Host, and Origin
+    when present) passes too. That stops other devices on the LAN and other
+    websites; it is not a defence against someone on the LAN forging headers.
+    """
+    if remote_config_enabled():
+        return True
+    if request.remote_addr in ("127.0.0.1", "::1"):
+        return True
+    if _hostname(request.host) not in _LOCAL_HOSTS:
+        return False
+    origin = request.headers.get("Origin")
+    return origin is None or _hostname(origin) in _LOCAL_HOSTS
+
+
+CONFIG_LOCKED_MSG = ("Credentials can only be changed from the machine running "
+                     "OpenFlightWall (or set OFW_REMOTE_CONFIG=1).")
+
+
 @app.route("/api/config", methods=["GET"])
 def get_config():
     """Report OpenSky auth status + last-seen rate limit (never returns the secret)."""
@@ -761,6 +862,7 @@ def get_config():
         "configured": bool(_creds["client_id"] and _creds["client_secret"]),
         "client_id_masked": _masked_id(),
         "source": _creds["source"],
+        "writable": _config_write_allowed(),
         "rate": {
             "anonymous": _opensky_rate["anonymous"]["remaining"],
             "authenticated": _opensky_rate["authenticated"]["remaining"],
@@ -773,6 +875,8 @@ def get_config():
 @app.route("/api/config", methods=["POST"])
 def set_config():
     """Validate and store OpenSky credentials supplied from the UI."""
+    if not _config_write_allowed():
+        return jsonify({"ok": False, "error": CONFIG_LOCKED_MSG}), 403
     body = request.get_json(silent=True) or {}
     cid = (body.get("client_id") or "").strip()
     csec = (body.get("client_secret") or "").strip()
@@ -791,6 +895,8 @@ def set_config():
 @app.route("/api/config", methods=["DELETE"])
 def delete_config():
     """Clear UI-saved credentials (revert to env vars or anonymous)."""
+    if not _config_write_allowed():
+        return jsonify({"ok": False, "error": CONFIG_LOCKED_MSG}), 403
     removed = _clear_creds()
     return jsonify({
         "ok": removed,
@@ -817,4 +923,10 @@ if __name__ == "__main__":
     debug = os.environ.get("FLASK_DEBUG") == "1"
     if (not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true") and update_check_enabled():
         threading.Thread(target=_announce_update, daemon=True).start()
-    app.run(debug=debug, port=5050)
+    # Loopback only by default; OFW_HOST=0.0.0.0 lets a TV, Pi or phone on the LAN in.
+    host = os.environ.get("OFW_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    port = int(os.environ.get("PORT", "5050"))
+    if host in ("0.0.0.0", "::"):
+        print(f"Listening on all interfaces: open http://<this machine's LAN IP>:{port} "
+              "on other devices.")
+    app.run(debug=debug, host=host, port=port)

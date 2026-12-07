@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Place search.** The location prompt now has a search box: type a town, city or airport, or paste coordinates like `51.47, -0.45`. It appears straight away, next to the browser's location request, so ignoring that request no longer leaves the page waiting. Search uses Open-Meteo's free service from your browser, and only what you type is sent.
+- **A banner when data is old or missing.** If OpenSky stops answering or its limit runs out, a banner at the top of the page says when the flights shown are from and when the app will retry, and the status dot turns amber. After 5 minutes the flights are dimmed, so a wall screen never looks live when it isn't. Errors now show the reason at every screen width, and a first load that fails explains why instead of leaving the page blank.
+- **Your choices are remembered.** Sound, browser notifications, overhead alert timing, sort and the current view now survive a reload.
+- **Open it from another device.** Start `python app.py` with `OFW_HOST=0.0.0.0` to use it from a TV, Raspberry Pi or phone on your network. `PORT` now works outside Docker too.
+
+### Changed
+- **Notifications are off until you turn them on.** The app no longer asks for notification permission as the page loads. After the first flights appear, a one-time **Get alerts** button asks instead.
+- **The sound ping is only for planes in the air.** Parked and taxiing aircraft no longer ping; a plane taking off does.
+- **Wall mode features planes in the air** before parked ones, ranked like the flight banner.
+- **Background tabs pause** to save OpenSky credits, unless wall mode or notifications are on. They catch up as soon as you return.
+
+### Security
+- OpenSky credentials can now only be changed or cleared from the machine running OpenFlightWall, so other devices on your network can't replace them. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
+- The server now rejects impossible coordinates and limits the radius to 250 km.
+- Requests to hexdb.io, adsbdb.com and OpenSky now identify OpenFlightWall in their User-Agent.
+
 ### Fixed
 - The ⚙ Settings panel said OpenSky credentials never leave your machine. It now says they are stored on the machine running the app and only sent to OpenSky.
 

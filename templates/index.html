@@ -100,6 +100,7 @@
     .dot.loading { background: #d29922; }
     .dot.error   { background: #f85149; animation: none; }
     .dot.ok      { background: #3fb950; }
+    .dot.stale   { background: #d29922; animation: none; }
 
     /* Warning marker shown next to the Notify dropdown when the browser or OS
        will not actually deliver notifications (see checkNotifyHealth). */
@@ -120,7 +121,7 @@
       max-width: 1400px;
       margin: 0 auto;
     }
-    main.map-mode { max-width: none; padding: 0; }
+    main.map-mode { max-width: none; padding: 0; position: relative; }
 
     .count-bar {
       font-size: 0.82rem;
@@ -787,6 +788,45 @@
     .loc-actions .ctrl.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
     .loc-hint { font-size: 0.72rem; color: #8b949e; margin-top: 0.75rem; }
 
+    .loc-search { margin-bottom: 0.25rem; }
+    .loc-search input#loc-place { width: 16rem; max-width: 100%; }
+    .loc-results { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.5rem 0 0.25rem; }
+    .loc-results:empty { display: none; }
+    .loc-result {
+      text-align: left; background: #0d1117; border: 1px solid #30363d; color: #e6edf3;
+      border-radius: 6px; padding: 0.45rem 0.7rem; font-size: 0.82rem; cursor: pointer; max-width: 32rem;
+    }
+    .loc-result:hover, .loc-result:focus-visible { border-color: #58a6ff; }
+    .loc-result span { color: #8b949e; }
+    .loc-coords { margin-top: 0.6rem; font-size: 0.8rem; color: #8b949e; }
+    .loc-coords summary { cursor: pointer; margin-bottom: 0.5rem; }
+    .loc-hint a { color: #58a6ff; }
+
+    /* ── Notice banner (stale data, errors, alerts offer) — visible at every width ── */
+    .notice {
+      display: none; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.75rem;
+      background: #161b22; border: 1px solid #30363d; border-left: 3px solid #d29922;
+      border-radius: 10px; padding: 0.65rem 1rem; margin-bottom: 1rem;
+      font-size: 0.85rem; color: #e6edf3; line-height: 1.5;
+    }
+    .notice.show { display: flex; }
+    .notice.error { border-left-color: #f85149; }
+    .notice.info  { border-left-color: #58a6ff; }
+    .notice button {
+      background: #21262d; border: 1px solid #30363d; color: #e6edf3;
+      border-radius: 6px; padding: 0.3rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+    }
+    .notice button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    .notice button.link { background: none; border: none; padding: 0; color: #58a6ff; text-decoration: underline; font-size: inherit; }
+    main.map-mode .notice.show { position: absolute; top: 0.75rem; left: 50%; transform: translateX(-50%);
+      z-index: 1000; max-width: calc(100% - 2rem); margin: 0; box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
+
+    /* Data older than STALE_DIM_MS: dim everything that implies "live". */
+    body.stale .grid, body.stale #table-view, body.stale .hero,
+    body.stale .leaflet-marker-pane, body.stale #wall-stage {
+      opacity: 0.45; filter: grayscale(0.8); transition: opacity 0.4s, filter 0.4s;
+    }
+
     /* ── Empty state ── */
     .empty {
       grid-column: 1 / -1;
@@ -909,19 +949,31 @@
   </header>
 
   <main id="main">
+    <div class="notice" id="notice" role="status" aria-live="polite"></div>
     <div class="count-bar" id="count-bar"></div>
 
     <!-- Manual location entry (shown when geolocation is unavailable/denied) -->
     <div class="loc-prompt" id="loc-prompt">
       <div class="loc-icon">📍</div>
       <div class="loc-msg" id="loc-msg">We couldn't detect your location.</div>
-      <div class="loc-actions">
-        <button class="ctrl" onclick="requestLocation()">Try auto-detect</button>
-        <input id="loc-lat" type="number" step="any" placeholder="Latitude">
-        <input id="loc-lon" type="number" step="any" placeholder="Longitude">
-        <button class="ctrl primary" onclick="manualLocation()">Show flights</button>
-      </div>
-      <div class="loc-hint">Tip: open the Map view and click anywhere to drop your location.</div>
+      <form class="loc-actions loc-search" onsubmit="event.preventDefault(); searchPlace()">
+        <input id="loc-place" type="search" placeholder="Town, city or airport" autocomplete="off"
+               aria-label="Search for a place">
+        <button class="ctrl primary" type="submit">Search</button>
+        <button class="ctrl" type="button" onclick="requestLocation()">Use my location</button>
+      </form>
+      <div class="loc-results" id="loc-results"></div>
+      <details class="loc-coords">
+        <summary>Enter coordinates</summary>
+        <div class="loc-actions">
+          <input id="loc-lat" type="number" step="any" placeholder="Latitude">
+          <input id="loc-lon" type="number" step="any" placeholder="Longitude">
+          <button class="ctrl primary" onclick="manualLocation()">Show flights</button>
+        </div>
+      </details>
+      <div class="loc-hint">Tip: open the Map view and click anywhere to drop your location.
+        Place search by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+        (GeoNames data); only what you type is sent.</div>
     </div>
 
     <div class="hero" id="hero"></div>
@@ -994,10 +1046,10 @@
         <div class="modal-section-title">Alerts and location</div>
         <label class="modal-field">Browser notifications
           <select id="notify" onchange="onNotifyChange(this.value)">
-            <option value="off">Off</option>
+            <option value="off" selected>Off</option>
             <option value="new">New flights</option>
             <option value="overhead">Overhead only</option>
-            <option value="both" selected>Both</option>
+            <option value="both">Both</option>
           </select>
         </label>
         <div class="modal-note modal-warn" id="notify-warn-text" hidden></div>
@@ -1023,6 +1075,7 @@
         API client (Account → API client) for a much higher limit.
       </p>
       <div class="modal-status" id="cfg-status">Status: …</div>
+      <div class="modal-note modal-warn" id="cfg-locked" hidden></div>
       <label class="modal-field">Client ID
         <input id="cfg-id" type="text" autocomplete="off" placeholder="your-api-client">
       </label>
@@ -1107,8 +1160,17 @@
     let sortBy = 'distance';
     let hideGround = false;
     let soundOn = true;               // sound enabled by default
-    let notifyMode = 'both';          // 'off' | 'new' | 'overhead' | 'both' — default both
-    let knownIcaos = new Set();       // for new-flight sound alert
+    let notifyMode = 'off';           // 'off' | 'new' | 'overhead' | 'both' — opt-in via "Get alerts"
+    let knownAirborne = new Set();    // airborne icao24s last poll, for the new-flight ping
+    let newFlightsPrimed = false;     // skip the ping on the very first poll
+
+    // Data freshness. lastFreshAt is when the shown data was measured by the
+    // server (now minus X-OFW-Data-Age), so stale fallbacks don't reset it.
+    const STALE_DIM_MS = 5 * 60_000;  // dim flights once the data is this old
+    let lastFreshAt = 0;
+    let lastPollAt = 0;
+    let firstLoadDone = false;
+    let lastLoadError = null;
     let overheadDismissed = null;     // icao24 the user dismissed
     let autoDismissMs = 60_000;       // 0 = stays open; else auto-dismiss overhead after this many ms (default 1 min)
     let overheadTimer = null;         // countdown interval handle
@@ -1541,6 +1603,17 @@
     // app doesn't look broken.
     function emptyListHtml() {
       const narrowed = latestFlights.length > 0;
+      if (!narrowed && !firstLoadDone && !DEMO) {
+        return `<div class="empty"><div class="empty-icon">📡</div><p>Looking for flights…</p></div>`;
+      }
+      if (!narrowed && lastLoadError) {
+        return `
+        <div class="empty">
+          <div class="empty-icon">⚠️</div>
+          <p>Couldn't load flights.<br>${esc(lastLoadError)}<br>
+          Retrying every ${POLL_MS / 1000}s.</p>
+        </div>`;
+      }
       return `
         <div class="empty">
           <div class="empty-icon">🛬</div>
@@ -2211,12 +2284,18 @@
         if (m.f.icao24 === centredIcao) map.panTo(m.shown, { animate: false });
       });
     }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'map') startGlide(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (view === 'map') startGlide();
+      // Polls are skipped while hidden (see pollWhileHidden), so catch up now.
+      if (polling && Date.now() - lastPollAt > POLL_MS) loadFlights();
+    });
 
     /* ────────────── View switching ────────────── */
 
     function setView(next, thenDo) {
       view = next;
+      prefSet(LS_VIEW, next, 'cards');
       document.getElementById('btn-cards').classList.toggle('active', next === 'cards');
       document.getElementById('btn-table').classList.toggle('active', next === 'table');
       document.getElementById('btn-map').classList.toggle('active', next === 'map');
@@ -2243,7 +2322,7 @@
       checkOverhead();
     }
 
-    function onSortChange(value) { sortBy = value; refreshUI(); }
+    function onSortChange(value) { sortBy = value; prefSet(LS_SORT, value, 'distance'); refreshUI(); }
     function onHideGround(checked) {
       hideGround = checked;
       lsSet(LS_GROUND, checked ? '1' : null);
@@ -2294,7 +2373,7 @@
 
     function onNotifyChange(value) {
       const sel = document.getElementById('notify');
-      if (value === 'off') { notifyMode = 'off'; setNotifyWarn(null); return; }
+      if (value === 'off') { notifyMode = 'off'; prefSet(LS_NOTIFY, 'off', 'off'); setNotifyWarn(null); return; }
       if (!window.isSecureContext || !('Notification' in window)) {
         const reason = notifyBlockReason();
         setNotifyWarn(reason);
@@ -2306,6 +2385,8 @@
       Notification.requestPermission().then((perm) => {
         if (perm === 'granted') {
           notifyMode = value;
+          sel.value = value;
+          prefSet(LS_NOTIFY, value, 'off');
           setNotifyWarn(null);
           const msg = {
             new: 'You\u2019ll be alerted when new flights appear nearby.',
@@ -2519,6 +2600,7 @@
 
     function toggleSound() {
       soundOn = !soundOn;
+      prefSet(LS_SOUND, soundOn ? '1' : '0', '1');
       const btn = document.getElementById('sound-btn');
       btn.textContent = soundOn ? '🔔' : '🔕';
       btn.classList.toggle('active', soundOn);
@@ -2526,12 +2608,14 @@
     }
 
     // Ping (and optionally notify) when newly seen aircraft appear since last poll.
+    // Only airborne aircraft count: parked planes never ping, and a take-off
+    // pings once as the plane leaves the ground.
     function checkNewFlights() {
-      const current = new Set(latestFlights.map((f) => f.icao24));
+      const airborne = latestFlights.filter((f) => !f.on_ground);
       const newOnes = [];
-      if (knownIcaos.size) {
-        for (const f of latestFlights) {
-          if (!knownIcaos.has(f.icao24)) newOnes.push(f);
+      if (newFlightsPrimed) {
+        for (const f of airborne) {
+          if (!knownAirborne.has(f.icao24)) newOnes.push(f);
         }
         if (newOnes.length) beep();
         if ((notifyMode === 'new' || notifyMode === 'both') && newOnes.length) {
@@ -2545,7 +2629,8 @@
           }
         }
       }
-      knownIcaos = current;
+      knownAirborne = new Set(airborne.map((f) => f.icao24));
+      newFlightsPrimed = true;
     }
 
     // ── "Overhead now" full-screen alert ──
@@ -2889,6 +2974,7 @@
     // Header auto-dismiss dropdown handler (seconds; 0 = off).
     function onAutoDismissChange(value) {
       autoDismissMs = (Number(value) || 0) * 1000;
+      prefSet(LS_AUTODISMISS, String(Number(value) || 0), '60');
       const overlay = document.getElementById('overhead');
       if (overlay.classList.contains('show')) startOverheadCountdown();
     }
@@ -2926,7 +3012,7 @@
     // Full-screen display for a TV or spare screen: big clock, the nearest
     // flights in turn with the large plane art, and a ticker of the rest.
     const WALL_CYCLE_MS = 12_000;   // time each featured flight stays up
-    const WALL_FEATURED = 8;        // cycle through this many nearest flights
+    const WALL_FEATURED = 8;        // cycle through this many best-placed flights
     let wallIcao = null;            // icao24 currently featured
     let wallKey = null;             // icao24 + direction of the drawn plane
     let wallTickerKey = null;
@@ -2975,10 +3061,13 @@
     function renderWall(advance = false) {
       const stage = document.getElementById('wall-stage');
       const flights = getVisibleFlights();
+      // overheadScore() puts planes on the ground last, so parked aircraft at a
+      // nearby airport aren't featured while anything is flying.
       const nearest = flights.filter((f) => f.distance_km != null)
-        .sort((a, b) => a.distance_km - b.distance_km).slice(0, WALL_FEATURED);
+        .sort((a, b) => overheadScore(a) - overheadScore(b)).slice(0, WALL_FEATURED);
       document.getElementById('wall-count').textContent =
-        `${flights.length} flight${flights.length !== 1 ? 's' : ''} within ${fmtDist(radiusKm, 0)}`;
+        `${flights.length} flight${flights.length !== 1 ? 's' : ''} within ${fmtDist(radiusKm, 0)}`
+        + (document.body.classList.contains('stale') ? ` · last updated ${clockTime(lastFreshAt)}` : '');
 
       if (!nearest.length) {
         wallIcao = wallKey = null;
@@ -3045,12 +3134,52 @@
       document.getElementById('status-text').textContent = text;
     }
 
+    // Hidden tabs skip polls to save OpenSky credits, unless something needs
+    // them: wall mode, or browser notifications the user switched on.
+    function pollWhileHidden() {
+      if (document.body.classList.contains('wall-mode')) return true;
+      return notifyMode !== 'off' && 'Notification' in window && Notification.permission === 'granted';
+    }
+
+    const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const fmtWait = (s) => (s < 90 ? `${Math.max(1, Math.round(s))}s` : `${Math.round(s / 60)} min`);
+
+    // One banner at the top of #main for stale data, errors and the alerts
+    // offer. Callers pass escaped HTML.
+    let noticeKind = null;
+    function showNotice(kind, html) {
+      const el = document.getElementById('notice');
+      el.className = `notice show ${kind}`;
+      el.innerHTML = html;
+      noticeKind = kind;
+    }
+    function clearNotice(...kinds) {
+      if (kinds.length && !kinds.includes(noticeKind)) return;
+      const el = document.getElementById('notice');
+      el.className = 'notice';
+      el.innerHTML = '';
+      noticeKind = null;
+    }
+
+    const ACCOUNT_LINK = ' <button class="link" onclick="openSettings()">Add a free OpenSky account</button> for a higher limit.';
+
+    function checkStaleness() {
+      if (DEMO) return;
+      const stale = lastFreshAt > 0 && Date.now() - lastFreshAt > STALE_DIM_MS;
+      const was = document.body.classList.contains('stale');
+      document.body.classList.toggle('stale', stale);
+      if (stale !== was && document.body.classList.contains('wall-mode')) renderWall();
+    }
+
     async function loadFlights() {
       if (!userLocation) return;   // nothing to query without a location
+      if (!DEMO && document.hidden && !pollWhileHidden()) return;
+      lastPollAt = Date.now();
       setStatus('loading', 'Fetching…');
       try {
         if (DEMO) {
           latestFlights = DEMO.flights(userLocation, radiusKm);
+          firstLoadDone = true;
           recordHistory();
           checkNewFlights();
           checkSpecialAlerts();
@@ -3062,26 +3191,71 @@
           lat: userLocation.lat, lon: userLocation.lon, radius: radiusKm,
         });
         const res = await fetch(`/api/flights?${p.toString()}`);
-        const data = await res.json();
-        if (res.status === 429 || (data && data.rate_limited)) {
-          setStatus('error', 'OpenSky rate limit — waiting a moment before retrying…');
-          return;   // keep showing the last results; the 30s poll will retry
+        const data = await res.json().catch(() => null);
+        const retryAfter = Number(res.headers.get('X-OFW-Retry-After')) || 0;
+        if (!res.ok || !Array.isArray(data)) {
+          const err = new Error((data && data.error) || `Server error (HTTP ${res.status})`);
+          err.rateLimited = res.status === 429 || Boolean(data && data.rate_limited);
+          err.retryAfter = retryAfter;
+          throw err;
         }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        if (data.error) throw new Error(data.error);
 
-        latestFlights = Array.isArray(data) ? data : [];
-        recordHistory();
-        checkNewFlights();
-        checkSpecialAlerts();
+        const stale = res.headers.get('X-OFW-Stale');   // 'rate_limit' | 'error' | null
+        const age = Number(res.headers.get('X-OFW-Data-Age')) || 0;
+        // A stale fallback repeats data we already have; only take it on if we
+        // have nothing (e.g. the page was reloaded during a rate limit).
+        if (!stale || !latestFlights.length) {
+          latestFlights = data;
+          recordHistory();
+          checkNewFlights();
+          checkSpecialAlerts();
+        }
+        lastFreshAt = Date.now() - age * 1000;
+        firstLoadDone = true;
+        lastLoadError = null;
         refreshUI();
         loadConfig();   // update the OpenSky credits badge
 
-        const t = new Date().toLocaleTimeString();
-        setStatus('ok', `Updated ${t}\nrefreshes every 30s`);
+        if (stale) {
+          const when = clockTime(lastFreshAt);
+          const why = stale === 'rate_limit' ? 'OpenSky limit reached' : 'OpenSky isn\u2019t responding';
+          const retry = retryAfter ? `retrying in ${fmtWait(retryAfter)}` : `retrying every ${POLL_MS / 1000}s`;
+          setStatus('stale', `Data from ${when} · ${why}`);
+          showNotice('stale', `<span>Showing flights from <b>${when}</b> · ${why}, ${retry}.`
+            + (stale === 'rate_limit' ? ACCOUNT_LINK : '') + '</span>');
+        } else {
+          setStatus('ok', `Updated ${new Date().toLocaleTimeString()}\nrefreshes every ${POLL_MS / 1000}s`);
+          clearNotice('stale', 'error');
+          maybeOfferAlerts();
+        }
       } catch (err) {
+        firstLoadDone = true;
+        lastLoadError = err.message;
+        const retry = err.retryAfter ? ` Retrying in ${fmtWait(err.retryAfter)}.` : '';
         setStatus('error', `Error: ${err.message}`);
+        showNotice('error', `<span>${esc(err.message)}${retry}`
+          + (latestFlights.length ? ` Showing flights from ${clockTime(lastFreshAt)}.` : '')
+          + (err.rateLimited ? ACCOUNT_LINK : '') + '</span>');
+        if (!latestFlights.length) refreshUI();   // show the error empty state
+      } finally {
+        checkStaleness();
       }
+    }
+
+    // A one-time offer to turn on notifications, shown after flights load
+    // instead of a permission prompt on page load (which browsers penalise).
+    function maybeOfferAlerts() {
+      if (DEMO || noticeKind || notifyMode !== 'off' || lsGet(LS_ALERTS_ASKED)) return;
+      if (!window.isSecureContext || !('Notification' in window)
+          || Notification.permission !== 'default') return;
+      showNotice('info', '<span>🔔 Get a notification when a new flight appears or one passes overhead.</span>'
+        + '<button class="primary" onclick="answerAlertsOffer(true)">Turn on</button>'
+        + '<button onclick="answerAlertsOffer(false)">No thanks</button>');
+    }
+    function answerAlertsOffer(yes) {
+      lsSet(LS_ALERTS_ASKED, '1');
+      clearNotice('info');
+      if (yes) onNotifyChange('both');   // asks for permission from this click
     }
 
     /* ────────────── Stored preferences ────────────── */
@@ -3098,6 +3272,12 @@
 
     const LS_UPDATE = 'ofw:dismissedVersion';
     const LS_MAPSTYLE = 'ofw:mapStyle';
+    const LS_SOUND = 'ofw:sound';
+    const LS_NOTIFY = 'ofw:notify';
+    const LS_AUTODISMISS = 'ofw:autoDismiss';
+    const LS_SORT = 'ofw:sort';
+    const LS_VIEW = 'ofw:view';
+    const LS_ALERTS_ASKED = 'ofw:alertsAsked';
 
     let saveLocation = false;   // whether to persist the location across reloads
 
@@ -3119,6 +3299,35 @@
         if (value === null) localStorage.removeItem(key);
         else localStorage.setItem(key, value);
       } catch { /* storage blocked — preferences simply do not persist */ }
+    }
+
+    // Display preferences: a value equal to its default is not stored, so the
+    // store only ever holds what the user actually changed.
+    function prefGet(key, def) {
+      const v = lsGet(key);
+      return v === null ? def : v;
+    }
+    function prefSet(key, value, def) {
+      lsSet(key, String(value) === String(def) ? null : String(value));
+    }
+    const hasOption = (sel, v) => [...sel.options].some((o) => o.value === v);
+
+    function initPrefs() {
+      soundOn = prefGet(LS_SOUND, '1') === '1';
+      const sort = document.getElementById('sort');
+      const savedSort = prefGet(LS_SORT, 'distance');
+      if (hasOption(sort, savedSort)) { sortBy = savedSort; sort.value = savedSort; }
+      const ad = document.getElementById('auto-dismiss');
+      const savedAd = prefGet(LS_AUTODISMISS, '60');
+      if (hasOption(ad, savedAd)) { autoDismissMs = Number(savedAd) * 1000; ad.value = savedAd; }
+    }
+
+    // The saved view is applied once a location exists (see setLocation), so
+    // the map doesn't open on nothing.
+    function restoreSavedView() {
+      const v = prefGet(LS_VIEW, 'cards');
+      if (v !== view && ['cards', 'table', 'map'].includes(v)
+          && !document.body.classList.contains('wall-mode')) setView(v);
     }
 
     // Stored coordinates, or null if absent, unreadable or malformed.
@@ -3150,6 +3359,7 @@
       // Seed the radius input, then try to detect the user's location.
       document.getElementById('radius').value = radiusKm;
       if (DEMO) { startDemo(); return; }
+      initPrefs();
       const sb = document.getElementById('sound-btn');
       sb.textContent = soundOn ? '🔔' : '🔕';
       sb.classList.toggle('active', soundOn);
@@ -3250,32 +3460,22 @@
     // Sync the notify dropdown with the default mode and request permission.
     // If notifications are unsupported or blocked, fall back to 'off' and explain
     // why via the ⚠ marker — anything short of a grant means nothing will fire.
+    // Restore the saved Notify mode, but never prompt on page load: browsers
+    // penalise unprompted permission requests, and it collides with the location
+    // prompt. First-time users get maybeOfferAlerts() once flights load.
     function initNotify() {
       const sel = document.getElementById('notify');
-      sel.value = notifyMode;
       setNotifyWarn(null);
-      if (notifyMode === 'off') return;
-      if (!window.isSecureContext || !('Notification' in window)
-          || Notification.permission === 'denied') {
-        setNotifyWarn(notifyBlockReason());
-        notifyMode = 'off';
-        sel.value = 'off';
-        return;
+      const saved = prefGet(LS_NOTIFY, 'off');
+      notifyMode = 'off';
+      if (saved !== 'off' && hasOption(sel, saved)) {
+        if (window.isSecureContext && 'Notification' in window && Notification.permission === 'granted') {
+          notifyMode = saved;
+        } else {
+          setNotifyWarn(notifyBlockReason());   // they wanted alerts; say why there are none
+        }
       }
-      if (Notification.permission === 'default') {
-        // Best-effort prompt on load. Chrome may answer with its quiet prompt and
-        // leave the permission at 'default', so treat anything but an explicit
-        // grant as a fall back to 'off' rather than assuming it worked.
-        try {
-          Notification.requestPermission().then((perm) => {
-            if (perm !== 'granted') {
-              notifyMode = 'off';
-              sel.value = 'off';
-              setNotifyWarn(notifyBlockReason());
-            }
-          }).catch(() => {});
-        } catch (e) { /* ignore */ }
-      }
+      sel.value = notifyMode;
     }
 
     /* ────────────── OpenSky settings ────────────── */
@@ -3309,6 +3509,17 @@
           '<br>Credits remaining today:' + freeLine;
         btn.classList.remove('active');
         document.getElementById('cfg-clear').style.display = 'none';
+      }
+
+      // Credentials can only be changed from the machine running the app.
+      const locked = cfg.writable === false;
+      const lockEl = document.getElementById('cfg-locked');
+      lockEl.hidden = !locked;
+      lockEl.textContent = locked
+        ? '⚠ Credentials can only be changed from the machine running OpenFlightWall '
+          + '(open it there on http://localhost:5050), or start it with OFW_REMOTE_CONFIG=1.' : '';
+      for (const id of ['cfg-id', 'cfg-secret', 'cfg-save', 'cfg-clear']) {
+        document.getElementById(id).disabled = locked;
       }
 
       // Header badge: show both buckets when a key is set, else just free.
@@ -3431,6 +3642,10 @@
         return;
       }
       setStatus('loading', 'Requesting your location…');
+      // Show the search straight away: the geolocation timeout doesn't count time
+      // spent on the permission prompt, so an ignored prompt would otherwise
+      // leave the page waiting with no way forward.
+      showLocPrompt('Waiting for location permission… or search for a place below.', false);
       navigator.geolocation.getCurrentPosition(
         (pos) => setLocation(pos.coords.latitude, pos.coords.longitude),
         (err) => {
@@ -3461,15 +3676,68 @@
       userLocation = { lat, lon };
       if (saveLocation) writeSavedLocation(userLocation);
       hideLocPrompt();
+      if (!polling && !DEMO) restoreSavedView();
       applyUserLocation();               // recenter map + marker if map is open
       if (!polling) beginPolling(); else loadFlights();
     }
 
-    function showLocPrompt(msg) {
+    function showLocPrompt(msg, isError = true) {
       const el = document.getElementById('loc-prompt');
       document.getElementById('loc-msg').textContent = msg;
       el.classList.add('show');
-      setStatus('error', `${msg} Enter it manually below.`);
+      if (isError) setStatus('error', `${msg} Search for a place below.`);
+    }
+
+    // Place search through Open-Meteo's free, keyless geocoding API, called from
+    // the browser so the typed text never reaches our server. "51.47, -0.45"
+    // is taken as coordinates.
+    let placeResults = [];
+    let placeSearchSeq = 0;
+    async function searchPlace() {
+      const q = document.getElementById('loc-place').value.trim();
+      const msg = document.getElementById('loc-msg');
+      const list = document.getElementById('loc-results');
+      list.innerHTML = '';
+      placeResults = [];
+      if (!q) return;
+      const coords = q.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+      if (coords) {
+        document.getElementById('loc-lat').value = coords[1];
+        document.getElementById('loc-lon').value = coords[2];
+        manualLocation();
+        return;
+      }
+      if (q.length < 2) { msg.textContent = 'Type at least two letters.'; return; }
+      const seq = ++placeSearchSeq;
+      msg.textContent = 'Searching…';
+      try {
+        const p = new URLSearchParams({
+          name: q, count: 5, format: 'json',
+          language: (navigator.language || 'en').split('-')[0],
+        });
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${p}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (seq !== placeSearchSeq) return;   // a newer search is under way
+        placeResults = (data.results || [])
+          .filter((r) => Number.isFinite(r.latitude) && Number.isFinite(r.longitude));
+        if (!placeResults.length) { msg.textContent = `No places found for “${q}”.`; return; }
+        msg.textContent = 'Pick a place:';
+        list.innerHTML = placeResults.map((r, i) => {
+          const where = [r.admin1, r.country].filter(Boolean).map(esc).join(', ');
+          return `<button type="button" class="loc-result" onclick="pickPlace(${i})">`
+            + `${flagEmoji(r.country_code)} <b>${esc(r.name)}</b>${where ? ` <span>${where}</span>` : ''}</button>`;
+        }).join('');
+      } catch (e) {
+        if (seq !== placeSearchSeq) return;
+        msg.textContent = `Place search failed (${e.message}). Try again, or enter coordinates.`;
+      }
+    }
+    function pickPlace(i) {
+      const r = placeResults[i];
+      if (!r) return;
+      document.getElementById('loc-results').innerHTML = '';
+      setLocation(r.latitude, r.longitude);
     }
     function hideLocPrompt() {
       document.getElementById('loc-prompt').classList.remove('show');
@@ -3481,7 +3749,7 @@
     function onRadiusChange(value) {
       const n = Number(value);
       if (!n || n < 1) return;
-      radiusKm = n;
+      radiusKm = Math.min(n, 250);   // the server caps it at 250 km too
       applyUserLocation();   // resize the map radius circle immediately
       clearTimeout(radiusTimer);
       radiusTimer = setTimeout(loadFlights, 700);   // re-query after the user settles
@@ -3537,8 +3805,10 @@
     function beginPolling() {
       if (polling) return;
       polling = true;
+      refreshUI();   // "Looking for flights…" until the first answer
       loadFlights();
       setInterval(loadFlights, POLL_MS);
+      setInterval(checkStaleness, 30_000);
     }
 
     start();

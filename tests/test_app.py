@@ -97,7 +97,15 @@ class ConfigGuardTests(unittest.TestCase):
                                       environ_base={"REMOTE_ADDR": remote})
 
     def test_loopback_allowed(self):
-        self.assertEqual(self.delete(remote="127.0.0.1", host="192.168.1.5:5050").status_code, 200)
+        self.assertEqual(self.delete(remote="127.0.0.1", host="localhost:5050").status_code, 200)
+
+    def test_dns_rebinding_blocked(self):
+        # A hostile site resolving its own name to 127.0.0.1: loopback client, foreign Host.
+        self.assertEqual(self.delete(remote="127.0.0.1", host="evil.example:5050",
+                                     origin="http://evil.example:5050").status_code, 403)
+
+    def test_loopback_with_lan_host_blocked(self):
+        self.assertEqual(self.delete(remote="127.0.0.1", host="192.168.1.5:5050").status_code, 403)
 
     def test_docker_bridge_with_localhost_host_allowed(self):
         self.assertEqual(self.delete(remote="172.17.0.1", origin="http://localhost:5050").status_code, 200)

@@ -29,11 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Background tabs pause** to save OpenSky credits, unless wall mode or notifications are on. They catch up as soon as you return.
 
 ### Security
-- OpenSky credentials can now only be changed or cleared from the machine running OpenFlightWall, so other devices on your network can't replace them. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
+- OpenSky credentials can now only be changed or cleared from the machine running OpenFlightWall (opened as `http://localhost:5050`), so other devices on your network can't replace them, and a malicious website can't reach them through DNS rebinding either. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
 - The server now rejects impossible coordinates and limits the radius to 250 km.
 - Requests to hexdb.io, adsbdb.com and OpenSky now identify OpenFlightWall in their User-Agent.
 
 ### Fixed
+- After a change of location, planes from the old area could stay on screen for one refresh and trigger alerts there, and every plane in the new area pinged as new at once. Both are fixed.
+- If the server stops answering, the page now gives up on that refresh after 20 seconds and tries again, instead of freezing.
 - Some aircraft were drawn as the wrong kind of plane: the A319neo, BAe 146 and Antonov An-124 and An-148 as helicopters, the C-130 Hercules as a light aircraft, and many business jets, turboprops and military types as airliners. Filters that hide a group (such as Helicopters) now treat them correctly too.
 - AJet flights (callsigns starting `TKJ`) showed as "Tarkim Havacilik" with no logo, because adsbdb.com's airline list predates AJet. They now show as AJet with its logo. Other out-of-date airline names can be corrected the same way.
 - Aircraft near the ground no longer show negative altitudes such as −600 ft. Barometric altitude can read below zero when air pressure is low, so it is now shown as 0.

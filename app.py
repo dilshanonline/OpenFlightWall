@@ -957,14 +957,15 @@ def remote_config_enabled() -> bool:
 def _config_write_allowed() -> bool:
     """Only the machine running the app may change credentials (unless opted out).
 
-    Loopback clients always pass. Docker port-publishing hides loopback behind
-    the bridge address, so a request addressed to localhost (Host, and Origin
-    when present) passes too. That stops other devices on the LAN and other
+    The request must be addressed to localhost (Host), and come from a localhost
+    page when the browser says (Origin), whatever address it arrives from.
+    Docker port-publishing hides loopback behind the bridge address, so the
+    client address alone can't be used. Checking Host even for loopback clients
+    also stops DNS rebinding: a website that points its own name at 127.0.0.1
+    still sends that name as Host. This stops other devices on the LAN and other
     websites; it is not a defence against someone on the LAN forging headers.
     """
     if remote_config_enabled():
-        return True
-    if request.remote_addr in ("127.0.0.1", "::1"):
         return True
     if _hostname(request.host) not in _LOCAL_HOSTS:
         return False

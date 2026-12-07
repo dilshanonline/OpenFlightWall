@@ -104,8 +104,20 @@ class ConfigGuardTests(unittest.TestCase):
         self.assertEqual(self.delete(remote="127.0.0.1", host="evil.example:5050",
                                      origin="http://evil.example:5050").status_code, 403)
 
-    def test_loopback_with_lan_host_blocked(self):
-        self.assertEqual(self.delete(remote="127.0.0.1", host="192.168.1.5:5050").status_code, 403)
+    def test_loopback_with_lan_ip_allowed(self):
+        # Same machine, opened via its LAN IP (common with OFW_HOST=0.0.0.0).
+        self.assertEqual(self.delete(remote="127.0.0.1", host="192.168.1.5:5050",
+                                     origin="http://192.168.1.5:5050").status_code, 200)
+
+    def test_loopback_with_dot_local_allowed(self):
+        self.assertEqual(self.delete(remote="127.0.0.1", host="mymac.local:5050").status_code, 200)
+
+    def test_loopback_with_0000_allowed(self):
+        self.assertEqual(self.delete(remote="127.0.0.1", host="0.0.0.0:5050").status_code, 200)
+
+    def test_loopback_lan_ip_cross_origin_blocked(self):
+        self.assertEqual(self.delete(remote="127.0.0.1", host="192.168.1.5:5050",
+                                     origin="http://evil.example").status_code, 403)
 
     def test_docker_bridge_with_localhost_host_allowed(self):
         self.assertEqual(self.delete(remote="172.17.0.1", origin="http://localhost:5050").status_code, 200)

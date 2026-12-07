@@ -167,7 +167,7 @@ The only server-side settings are optional environment variables (or a `.env` fi
 | `OFW_UPDATE_CHECK` | `1` | Set to `0` to never ask GitHub whether a newer release exists |
 | `OFW_DATA_DIR` | next to `app.py` (`/data` in Docker) | Folder for credentials saved from ⚙ Settings |
 | `OFW_HOST` | `127.0.0.1` | `python app.py` only: the address to listen on. Set `0.0.0.0` to open it from a TV, Pi or phone on your network (see [Other devices](#use-it-from-a-tv-pi-or-phone)). Docker always listens on all addresses |
-| `OFW_REMOTE_CONFIG` | unset | Set to `1` to let other devices change the OpenSky credentials in ⚙ Settings. By default only the machine running the app can |
+| `OFW_REMOTE_CONFIG` | unset | Set to `1` to let other devices change the OpenSky credentials in ⚙ Settings. By default only the machine running the app can (opened as `localhost`, its IP address or its `.local` name) |
 | `FLASK_DEBUG` | unset | Set to `1` for Flask's debugger and auto-reload, for development only |
 | `PORT` | `5050` | The port to listen on, for `python app.py` and the Docker image |
 
@@ -176,7 +176,8 @@ The only server-side settings are optional environment variables (or a `.env` fi
 `python app.py` only listens on this machine. To open it from another device, start it with `OFW_HOST=0.0.0.0` (Docker already listens on all addresses), then browse to `http://<this machine's LAN IP>:5050`.
 
 - **Location and notifications need HTTPS** on anything but `localhost`, so on another device the browser won't share its location or show notifications. Search for your town in the location prompt instead, and tick **Save location** in ⚙ Settings.
-- **Credentials can only be changed from the machine running the app**, so other people on your network can't swap or delete them. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
+- **Credentials can only be changed from the machine running the app** (at `localhost`, its IP address or its `.local` name), so other people on your network can't swap or delete them, and websites can't reach them either. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
+- **On a wall screen**, a plane passing overhead is featured on the wall itself rather than covering the clock with the full-screen alert, and you get one notification for it.
 - Anyone on your network can open the dashboard, and each open page uses your OpenSky credits. Tabs in the background pause unless wall mode or notifications are on.
 
 ### Watchlist
@@ -383,7 +384,8 @@ Routes and aircraft types are cached server-side for 1 hour (they rarely change)
 - Start it with `OFW_HOST=0.0.0.0` — see [Use it from a TV, Pi or phone](#use-it-from-a-tv-pi-or-phone)
 
 **"Credentials can only be changed from the machine running OpenFlightWall"**
-- Open ⚙ Settings on that machine at `http://localhost:5050`, or start the app with `OFW_REMOTE_CONFIG=1`
+- Open ⚙ Settings on the machine running the app. On that machine, `http://localhost:5050`, its IP address (such as `http://192.168.1.5:5050` or `http://0.0.0.0:5050`) or its `.local` name all work; other names, and other devices, are refused so a website can't change your credentials.
+- Or start the app with `OFW_REMOTE_CONFIG=1` to allow changes from anywhere.
 
 **Server error on startup**
 - Ensure the uv environment is installed and current: `uv sync`

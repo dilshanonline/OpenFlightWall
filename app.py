@@ -20,6 +20,7 @@ OpenSky access:
     to authenticate with a free OpenSky account for a much higher rate limit.
 """
 
+import ipaddress
 import json
 import math
 import os
@@ -954,23 +955,39 @@ def remote_config_enabled() -> bool:
     return os.environ.get("OFW_REMOTE_CONFIG", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _rebinding_proof(host: str) -> bool:
+    """True for names a website can't point at us: IP literals and mDNS .local."""
+    if host.endswith(".local"):
+        return True
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
 def _config_write_allowed() -> bool:
     """Only the machine running the app may change credentials (unless opted out).
 
-    The request must be addressed to localhost (Host), and come from a localhost
-    page when the browser says (Origin), whatever address it arrives from.
-    Docker port-publishing hides loopback behind the bridge address, so the
-    client address alone can't be used. Checking Host even for loopback clients
-    also stops DNS rebinding: a website that points its own name at 127.0.0.1
-    still sends that name as Host. This stops other devices on the LAN and other
-    websites; it is not a defence against someone on the LAN forging headers.
+    Allowed when:
+    - the request is addressed to localhost/127.0.0.1/[::1] (Host), whatever
+      address it arrives from. Docker port-publishing hides loopback behind
+      the bridge address, so the client address alone can't be used; or
+    - it comes from this machine (loopback client) addressed to an IP literal
+      (0.0.0.0, the LAN IP) or a .local name, for people who open the app that way.
+    A hostile website using DNS rebinding sends its own domain name as Host,
+    which neither rule accepts. When the browser sends Origin, it must be local
+    or match Host. This stops other devices on the LAN and other websites; it
+    is not a defence against someone on the LAN forging headers.
     """
     if remote_config_enabled():
         return True
-    if _hostname(request.host) not in _LOCAL_HOSTS:
+    host = _hostname(request.host)
+    loopback_client = request.remote_addr in ("127.0.0.1", "::1")
+    if not (host in _LOCAL_HOSTS or (loopback_client and _rebinding_proof(host))):
         return False
     origin = request.headers.get("Origin")
-    return origin is None or _hostname(origin) in _LOCAL_HOSTS
+    return origin is None or _hostname(origin) in _LOCAL_HOSTS or _hostname(origin) == host
 
 
 CONFIG_LOCKED_MSG = ("Credentials can only be changed from the machine running "

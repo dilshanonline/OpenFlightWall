@@ -568,6 +568,8 @@
     body[data-sky="golden"] .oh-cloud { background: #ffe3cc; opacity: 0.1; }
     body[data-sky="night"] .oh-cloud { display: none; }
     body[data-sky="night"] svg .contrail { opacity: 0.35; }
+    body[data-sky="night"] :is(#oh-plane, .wall-plane) svg { filter: brightness(0.72) saturate(0.85) drop-shadow(0 18px 24px #0009); }
+    body[data-sky="twilight"] :is(#oh-plane, .wall-plane) svg { filter: brightness(0.86) drop-shadow(0 18px 24px #0009); }
 
     /* Decorative sky: soft clouds drifting behind the plane */
     .oh-sky { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -730,12 +732,13 @@
     }
     .wall-empty { color: #8b949e; font-size: 1.1rem; }
     .wall-empty button { margin-top: 1rem; background: #1f6feb; border: none; color: #fff; padding: 0.6rem 1.2rem; border-radius: 8px; cursor: pointer; }
-    .wall-ticker { position: relative; border-top: 1px solid #21262d; background: #0d1117cc; overflow: hidden; white-space: nowrap; padding: 0.75rem 0; min-height: 2.9rem; }
+    .wall-empty button.wall-empty-alt { background: transparent; border: 1px solid #30363d; color: #8b949e; margin-left: 0.5rem; }
+    .wall-ticker { position: relative; border-top: 1px solid #21262d; background: #0d1117; overflow: hidden; white-space: nowrap; padding: 0.75rem 0; min-height: 2.9rem; }
     /* Wordmark pinned to the ticker's right end; ticker items fade out beneath it. */
     .wall-brand {
       position: absolute; top: 0; right: 0; bottom: 0; z-index: 1;
-      display: flex; align-items: center; padding: 0 1.5rem 0 3rem;
-      background: linear-gradient(to right, transparent, #0d1117 2.5rem);
+      display: flex; align-items: center; padding: 0 1.5rem 0 4.5rem;
+      background: linear-gradient(to right, #0d111700, #0d1117 4rem);
       font-size: 1rem; opacity: 0.85; pointer-events: none;
     }
     /* Content is rendered twice; sliding by half the track loops seamlessly.
@@ -2826,6 +2829,22 @@
       if (cand.icao24 === overheadDismissed) return;   // user dismissed this one
 
       const isNew = overlay.dataset.icao !== cand.icao24;
+      if (document.body.classList.contains('wall-mode')) {
+        // The wall is already a full-screen display: feature the plane there
+        // (labelled "Overhead now") instead of hiding the clock behind the alert.
+        overlay.classList.remove('show');
+        clearOverheadCountdown();
+        if (isNew) {
+          overlay.dataset.icao = cand.icao24;
+          if (notifyMode === 'overhead' || notifyMode === 'both') {
+            sendNotification('✈️ Overhead now', flightLabel(cand),
+              cand.airline_iata ? logoUrl(cand.airline_iata) : undefined);
+          }
+          wallIcao = cand.icao24;
+          renderWall();
+        }
+        return;
+      }
       // Stats refresh every poll; the plane is only redrawn for a new aircraft
       // so the tail logo does not flicker.
       renderOverheadInfo(cand);
@@ -2936,7 +2955,7 @@
       rearjet:   { L: 520, h: 44, ref: 34, nose: .1,  cone: .25, fin: 1.45, es: .95,  win: 11, wing: 'lo', eng: 'rear' },
       bizjet:    { L: 450, h: 40, ref: 20, nose: .17, cone: .27, fin: 1.4,  es: .75,  win: 26, wing: 'lo', eng: 'rear' },
       tprop:     { L: 480, h: 46, ref: 25, nose: .1,  cone: .28, fin: 1.4,  es: .9,   win: 15, wing: 'hi', eng: 'prop' },
-      light:     { L: 360, h: 40, ref: 8,  nose: .2,  cone: .4,  fin: 1.25, es: .8,  win: 0,  wing: 'hi', eng: 'nose' },
+      light:     { L: 360, h: 46, ref: 8,  nose: .2,  cone: .5,  fin: 1.1,  es: .8,  win: 0,  wing: 'hi', eng: 'nose' },
       lighttwin: { L: 390, h: 40, ref: 10, nose: .18, cone: .36, fin: 1.25, es: .62,  win: 0,  wing: 'lo', eng: 'prop' },
       glider:    { L: 400, h: 30, ref: 7,  nose: .22, cone: .45, fin: 1.6,  es: 0,    win: 0,  wing: 'hi', eng: 'none' },
       milprop:   { L: 560, h: 60, ref: 35, nose: .1,  cone: .3,  fin: 1.25, es: .9,   win: 0,  wing: 'hi', eng: 'prop4' },
@@ -3132,15 +3151,17 @@
       const ttail = has('T');
       const isLight = P.fam === 'light' || P.fam === 'lighttwin' || P.fam === 'glider';
       const military = P.fam === 'milprop' || P.fam === 'miljet';
-      const noseX = N - F.nose * L, coneX = T + F.cone * L, bellyX = T + F.cone * L * (military ? 1.7 : 1.25);
+      // 737s have a longer, more pointed nose than the round Airbus one.
+      const NL = F.nose * L * (has('dorsal') ? 1.3 : 1);
+      const noseX = N - NL, coneX = T + F.cone * L, bellyX = T + F.cone * L * (military ? 1.7 : 1.25);
       const tipY = top + h * (isLight ? .3 : military ? -.02 : .12);
 
       // Fuselage outline.
       const fuselage = `M${n(T)},${n(tipY)}
-        C${n(T + L * .03)},${n(top - 1)} ${n(T + F.cone * L * .55)},${n(top)} ${n(coneX)},${n(top)}
+        C${n(T + L * (isLight ? .2 : .03))},${n(isLight ? tipY - h * .08 : top - 1)} ${n(isLight ? coneX - L * .12 : T + F.cone * L * .55)},${n(top)} ${n(coneX)},${n(top)}
         L${n(noseX)},${n(top)}
-        C${n(noseX + F.nose * L * .55)},${n(top)} ${n(N - 2)},${n(top + h * .3)} ${n(N)},${n(top + h * .6)}
-        C${n(N - 1)},${n(top + h * .88)} ${n(N - F.nose * L * .4)},${n(bot)} ${n(noseX + F.nose * L * .05)},${n(bot)}
+        C${n(noseX + NL * .55)},${n(top)} ${n(N - 2)},${n(top + h * .3)} ${n(N)},${n(top + h * (has('dorsal') ? .66 : .6))}
+        C${n(N - 1)},${n(top + h * .88)} ${n(N - NL * .4)},${n(bot)} ${n(noseX + NL * .05)},${n(bot)}
         L${n(bellyX)},${n(bot)}
         C${n(bellyX - F.cone * L * .55)},${n(bot)} ${n(T + L * .03)},${n(tipY + h * .3)} ${n(T)},${n(tipY + h * .16)} Z`;
 
@@ -3208,9 +3229,9 @@
       const cockpit = isLight || P.fam === 'glider' ? '' : has('hump') ? `
           <path d="M${n(N - L * .1)},${n(top - h * .06)} C${n(N - L * .075)},${n(top - h * .07)} ${n(N - L * .06)},${n(top - h * .02)} ${n(N - L * .052)},${n(top + h * .06)}
                    L${n(N - L * .1)},${n(top + h * .04)} Z" fill="#1b2a3e"/>` : `
-          <path d="M${n(N - F.nose * L * .66)},${n(top + h * .2)} C${n(N - F.nose * L * .4)},${n(top + h * .18)} ${n(N - F.nose * L * .22)},${n(top + h * .24)} ${n(N - F.nose * L * .1)},${n(top + h * .36)}
-                   L${n(N - F.nose * L * .64)},${n(top + h * .37)} Z" fill="#1b2a3e"/>
-          <path d="M${n(N - F.nose * L * .6)},${n(top + h * .24)} L${n(N - F.nose * L * .3)},${n(top + h * .25)}" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>`;
+          <path d="M${n(N - NL * .66)},${n(top + h * .2)} C${n(N - NL * .4)},${n(top + h * .18)} ${n(N - NL * .22)},${n(top + h * .24)} ${n(N - NL * .1)},${n(top + h * .36)}
+                   L${n(N - NL * .64)},${n(top + h * .37)} Z" fill="#1b2a3e"/>
+          <path d="M${n(N - NL * .6)},${n(top + h * .24)} L${n(N - NL * .3)},${n(top + h * .25)}" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>`;
       const door = (x) => `<rect x="${n(x)}" y="${n(top + h * .2)}" width="${n(h * .17)}" height="${n(h * .52)}" rx="${n(h * .05)}" fill="none" stroke="#a7b3c4" stroke-width="0.9"/>`;
       const doors = isLight || !F.win ? '' : door(N - L * .17 - h * .2) + door(T + L * .23)
         + (P.fam === 'widetwin' || P.fam === 'quad' || P.fam === 'tri' ? door(N - L * .44) : '');
@@ -3592,17 +3613,21 @@
         document.getElementById('wall-info').innerHTML = userLocation
           ? '<div class="wall-empty">No flights nearby right now — watching the sky…</div>'
           : `<div class="wall-empty">Set a location to start.<br>
-               <button onclick="toggleWall(false)">Exit wall mode</button></div>`;
+               <button onclick="wallFindLocation()">Search for a place</button>
+               <button class="wall-empty-alt" onclick="toggleWall(false)">Exit wall mode</button></div>`;
         renderWallTicker([]);
         return;
       }
 
       let i = nearest.findIndex((f) => f.icao24 === wallIcao);
-      if (i < 0) i = 0; else if (advance) i = (i + 1) % nearest.length;
+      // A plane overhead stays featured until it moves on; the cycle resumes after.
+      const holdOverhead = i >= 0 && !nearest[i].on_ground && nearest[i].distance_km <= OVERHEAD_KM;
+      if (i < 0) i = 0; else if (advance && !holdOverhead) i = (i + 1) % nearest.length;
       const f = nearest[i];
       wallIcao = f.icao24;
 
-      const info = `<div class="wall-rank">✦ Nearest #${i + 1} of ${nearest.length} · ${fmtDist(f.distance_km)} away</div>
+      const overheadNow = !f.on_ground && f.distance_km != null && f.distance_km <= OVERHEAD_KM;
+      const info = `<div class="wall-rank">${overheadNow ? '✈ Overhead now' : `✦ Nearest #${i + 1} of ${nearest.length}`} · ${fmtDist(f.distance_km)} away</div>
                     ${flightDetailHtml(f)}`;
       const key = `${f.icao24}:${isWestbound(f) ? 'w' : 'e'}`;
       if (key === wallKey) {
@@ -4263,6 +4288,16 @@
     }
 
     // Apply a location from any source (GPS, manual, or map click).
+    // Wall mode opened with no location (?wall=1 on a new screen): leave it to
+    // search for a place, and come straight back once one is chosen.
+    let wallAfterLocation = false;
+    function wallFindLocation() {
+      wallAfterLocation = true;
+      toggleWall(false);
+      requestLocation();
+      document.getElementById('loc-place')?.focus();
+    }
+
     function setLocation(lat, lon) {
       geoRequest++;   // any pending geolocation answer is now out of date
       userLocation = { lat, lon };
@@ -4272,6 +4307,7 @@
       if (!polling && !DEMO) restoreSavedView();
       applyUserLocation();               // recenter map + marker if map is open
       if (!polling) beginPolling(); else loadFlights();
+      if (wallAfterLocation) { wallAfterLocation = false; toggleWall(true); }
     }
 
     function showLocPrompt(msg, isError = true) {

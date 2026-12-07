@@ -3744,14 +3744,22 @@
     let loadInFlightKey = '';
     let reloadQueued = false;
     let latestKey = '';              // the area (queryKey) latestFlights belongs to
-    // A stuck request must not stop polling, but a cold load of a big area
-    // (slow community lookups for many aircraft) can take 30–60 s on the server.
+    let inFlightCtrl = null;         // aborts the running request when the area changes
+    // A stuck request must not stop polling. The server caps its lookups
+    // (ENRICH_BUDGET_S), so it answers within about a minute even when OpenSky
+    // is slow; this sits above that.
     const FETCH_TIMEOUT_MS = 90_000;
     const queryKey = () => (userLocation ? `${userLocation.lat},${userLocation.lon},${radiusKm}` : '');
+    const spotOf = (key) => key.split(',').slice(0, 2).join(',');   // queryKey without the radius
 
     async function loadFlights() {
       if (loadInFlight) {
-        if (queryKey() !== loadInFlightKey) reloadQueued = true;
+        if (queryKey() !== loadInFlightKey) {
+          // A new location or radius: stop waiting for the old answer (its
+          // out-of-date check ignores the abort) and fetch the new area next.
+          reloadQueued = true;
+          inFlightCtrl?.abort();
+        }
         return;
       }
       loadInFlightKey = queryKey();
@@ -3781,6 +3789,7 @@
           lat: userLocation.lat, lon: userLocation.lon, radius: radiusKm,
         });
         const ctrl = new AbortController();
+        inFlightCtrl = ctrl;
         const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
         let res, data;
         try {
@@ -3792,6 +3801,7 @@
           throw e;
         } finally {
           clearTimeout(timer);
+          if (inFlightCtrl === ctrl) inFlightCtrl = null;
         }
         // The location or radius changed while this was in flight: its planes
         // belong to the old area, so drop them (the queued reload fetches the new one).
@@ -3835,9 +3845,10 @@
         }
       } catch (err) {
         if (requestKey !== queryKey()) return;   // an old area's request failing: ignore it
-        // The planes on screen belong to another area (the location just changed):
-        // don't leave them there, or alert on them, while this area has no data.
-        if (latestFlights.length && latestKey !== requestKey) {
+        // The planes on screen belong to another place (the location just changed):
+        // don't leave them there, or alert on them, while this one has no data.
+        // A radius change alone keeps them: they're still the right place.
+        if (latestFlights.length && spotOf(latestKey) !== spotOf(requestKey)) {
           latestFlights = [];
           latestKey = requestKey;
           lastFreshAt = 0;

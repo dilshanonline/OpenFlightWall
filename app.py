@@ -20,7 +20,6 @@ OpenSky access:
     to authenticate with a free OpenSky account for a much higher rate limit.
 """
 
-import ipaddress
 import json
 import math
 import os
@@ -29,7 +28,7 @@ import threading
 from collections import deque
 import time
 import tomllib
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 import requests
@@ -257,6 +256,11 @@ ETA_MIN_CRUISE_KMH = 400
 # Shared across requests, so upstream free APIs never see more than this many
 # aircraft being looked up at once.
 ENRICH_WORKERS = 4
+# Lookups (type, route, details) for one /api/flights answer get this long.
+# Planes still waiting are returned without them; the lookups keep running and
+# fill the caches, so the next refresh has them. Bounds a cold load of a big,
+# busy area (hundreds of aircraft) to OpenSky's time plus this.
+ENRICH_BUDGET_S = 20
 _enrich_pool = ThreadPoolExecutor(max_workers=ENRICH_WORKERS, thread_name_prefix="enrich")
 
 
@@ -701,16 +705,30 @@ def compute_progress(origin, destination, lat, lon, speed_kmh) -> dict:
     return out
 
 
+# What a flight carries before its lookups finish (same keys as get_route() and
+# get_aircraft_details() return when they find nothing).
+_NO_ROUTE = {"origin": None, "destination": None, "flight_iata": "", "airline_name": "",
+             "airline_callsign": "", "airline_iata": ""}
+_NO_DETAILS = {"registration": "", "manufacturer": "", "type_code": "", "owner": "",
+               "owner_country": "", "photo": "", "photo_thumb": ""}
+
+
 def _enrich_flight(sv: dict) -> dict:
     """Add type, route, aircraft details, display units and progress to one state vector."""
     aircraft_code = get_aircraft_type(sv["icao24"])
-    airline_icao = extract_airline_icao(sv["callsign"])
     route = get_route(sv["callsign"])
     details = get_aircraft_details(sv["icao24"])
     # Fall back to adsbdb's type code if hexdb has none.
-    if not aircraft_code:
-        aircraft_code = details["type_code"]
+    return _assemble_flight(sv, aircraft_code or details["type_code"], route, details)
 
+
+def _bare_flight(sv: dict) -> dict:
+    """A flight whose lookups haven't finished: position, units and callsign only."""
+    return _assemble_flight(sv, "", _NO_ROUTE, _NO_DETAILS)
+
+
+def _assemble_flight(sv: dict, aircraft_code: str, route: dict, details: dict) -> dict:
+    airline_icao = extract_airline_icao(sv["callsign"])
     alt_m = sv["altitude_m"]
     vel_ms = sv["velocity_ms"]
     speed_kmh = round(vel_ms * 3.6) if vel_ms is not None else None
@@ -749,7 +767,10 @@ def fetch_flights(center_lat: float, center_lon: float, radius_km: float) -> lis
     vectors = fetch_state_vectors(center_lat, center_lon, radius_km)
     # No callsign on the ground is often a vehicle; in the air it's still a plane.
     wanted = [sv for sv in vectors if sv["callsign"] or not sv["on_ground"]]
-    return list(_enrich_pool.map(_enrich_flight, wanted))
+    futures = [_enrich_pool.submit(_enrich_flight, sv) for sv in wanted]
+    done, _ = wait(futures, timeout=ENRICH_BUDGET_S)
+    # Order kept; anything not done in time goes out bare and fills in next refresh.
+    return [fut.result() if fut in done else _bare_flight(sv) for fut, sv in zip(futures, wanted)]
 
 
 def _fetch_lock_for(key: tuple) -> threading.Lock:
@@ -955,39 +976,24 @@ def remote_config_enabled() -> bool:
     return os.environ.get("OFW_REMOTE_CONFIG", "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def _rebinding_proof(host: str) -> bool:
-    """True for names a website can't point at us: IP literals and mDNS .local."""
-    if host.endswith(".local"):
-        return True
-    try:
-        ipaddress.ip_address(host.strip("[]"))
-        return True
-    except ValueError:
-        return False
-
-
 def _config_write_allowed() -> bool:
     """Only the machine running the app may change credentials (unless opted out).
 
-    Allowed when:
-    - the request is addressed to localhost/127.0.0.1/[::1] (Host), whatever
-      address it arrives from. Docker port-publishing hides loopback behind
-      the bridge address, so the client address alone can't be used; or
-    - it comes from this machine (loopback client) addressed to an IP literal
-      (0.0.0.0, the LAN IP) or a .local name, for people who open the app that way.
-    A hostile website using DNS rebinding sends its own domain name as Host,
-    which neither rule accepts. When the browser sends Origin, it must be local
-    or match Host. This stops other devices on the LAN and other websites; it
-    is not a defence against someone on the LAN forging headers.
+    The request must be addressed to localhost/127.0.0.1/[::1] (Host), and come
+    from a localhost page when the browser says (Origin), whatever address it
+    arrives from. The client address isn't used: Docker port-publishing hides
+    loopback behind the bridge address, and a reverse proxy on this machine
+    connects from 127.0.0.1 on behalf of other devices. A website using DNS
+    rebinding sends its own domain as Host, so it is refused too. On this
+    machine, open the app as http://localhost:5050 to change credentials, or set
+    OFW_REMOTE_CONFIG=1. Not a defence against someone on the LAN forging headers.
     """
     if remote_config_enabled():
         return True
-    host = _hostname(request.host)
-    loopback_client = request.remote_addr in ("127.0.0.1", "::1")
-    if not (host in _LOCAL_HOSTS or (loopback_client and _rebinding_proof(host))):
+    if _hostname(request.host) not in _LOCAL_HOSTS:
         return False
     origin = request.headers.get("Origin")
-    return origin is None or _hostname(origin) in _LOCAL_HOSTS or _hostname(origin) == host
+    return origin is None or _hostname(origin) in _LOCAL_HOSTS
 
 
 CONFIG_LOCKED_MSG = ("Credentials can only be changed from the machine running "

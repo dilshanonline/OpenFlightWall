@@ -19,6 +19,7 @@ import argparse
 import functools
 import http.server
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -30,26 +31,34 @@ OUT = ROOT / "_site"
 # changes so these disappear, fail loudly rather than ship a broken demo.
 RADIUS_ANCHOR = "{{ default_radius }}"
 SCRIPT_ANCHOR = "\n  <script>\n"   # the dashboard's main inline script
-NAMES_ANCHOR = '{% include "aircraft_names.js" %}'   # Flask inlines this; so must the demo
+# Data tables the template pulls in with {% include "x.js" %}. Flask inlines them;
+# so must the demo. Every one must exist and be included exactly once.
+INCLUDES = ("aircraft_names.js", "aircraft_types.js", "airline_colors.js")
+INCLUDE_RE = re.compile(r'\{% include "([^"]+)" %\}')
 
 
 def build_demo(dest: Path) -> None:
     template = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
     snapshot = json.loads((SITE / "snapshot.json").read_text(encoding="utf-8"))
-    names = (ROOT / "templates" / "aircraft_names.js").read_text(encoding="utf-8")
-
-    for anchor in (RADIUS_ANCHOR, SCRIPT_ANCHOR, NAMES_ANCHOR):
+    includes = [f'{{% include "{name}" %}}' for name in INCLUDES]
+    for anchor in (RADIUS_ANCHOR, SCRIPT_ANCHOR, *includes):
         if template.count(anchor) != 1:
             raise SystemExit(f"build.py: expected exactly one {anchor!r} in templates/index.html "
                              f"(found {template.count(anchor)}); update the demo build anchors.")
+    unknown = set(INCLUDE_RE.findall(template)) - set(INCLUDES)
+    if unknown:
+        raise SystemExit(f"build.py: templates/index.html includes {sorted(unknown)}, "
+                         "which the demo build doesn't know about; add them to INCLUDES.")
+
+    def inline(match):
+        return (ROOT / "templates" / match.group(1)).read_text(encoding="utf-8")
 
     # "</" must not appear inside the inline JSON or it could close the tag.
     data = json.dumps(snapshot, ensure_ascii=False).replace("</", "<\\/")
     inject = (f'\n  <script id="ofw-snapshot" type="application/json">{data}</script>'
               f'\n  <script src="demo.js"></script>{SCRIPT_ANCHOR}')
-    page = (template
+    page = (INCLUDE_RE.sub(inline, template)
             .replace(RADIUS_ANCHOR, str(snapshot["radius_km"]))
-            .replace(NAMES_ANCHOR, names)
             .replace(SCRIPT_ANCHOR, inject)
             .replace("<title>OpenFlightWall</title>", "<title>OpenFlightWall · Demo</title>"))
 

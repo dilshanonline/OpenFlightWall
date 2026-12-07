@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Redrawn aircraft.** Every plane in the overhead alert, the flight banner and wall mode is now drawn for its actual type, for about 250 types. That means the right engines (two, three or four, under the wing, on the tail or on the rear fuselage), T-tails, winglets and sharklets, the 747's hump, the A380's double deck and the Beluga's bulge. Turboprops, light aircraft, helicopters, military transports and fighters each get their own shapes. Planes are lit and shaded, with blinking beacons, landing gear down on approach, the nose up when climbing, contrails at cruise height, and windows left off on freighters.
+- **Airline colours.** About 70 airlines get their own fin colour and cheatline, with a sharper logo in a badge on the tail. Sub-brands such as BA Shuttle, Lufthansa CityLine and KLM Cityhopper use their parent's colours. Others get a neutral house livery.
+- **A sky that follows the sun.** The overhead alert and wall mode change from day to golden hour, twilight and a starry night, based on the sun at your location. It's worked out in your browser.
+- **New map icons.** The map shows a top-down silhouette per aircraft family (airliner, wide-body, jumbo, regional jet, business jet, turboprop, light aircraft, helicopter) instead of one ✈ symbol. Big jets are drawn bigger. Parked aircraft are drawn smaller and fainter so a busy airport doesn't turn into one blob, and ground vehicles show as a small dot.
 - **Place search.** The location prompt now has a search box: type a town, city or airport, or paste coordinates like `51.47, -0.45`. It appears straight away, next to the browser's location request, so ignoring that request no longer leaves the page waiting. Search uses Open-Meteo's free service from your browser, and only what you type is sent.
 - **A banner when data is old or missing.** If OpenSky stops answering or its limit runs out, a banner at the top of the page says when the flights shown are from and when the app will retry, and the status dot turns amber. After 5 minutes the flights are dimmed, so a wall screen never looks live when it isn't. Errors now show the reason at every screen width, and a first load that fails explains why instead of leaving the page blank.
 - **Your choices are remembered.** Sound, browser notifications, overhead alert timing, sort and the current view now survive a reload.
@@ -27,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Requests to hexdb.io, adsbdb.com and OpenSky now identify OpenFlightWall in their User-Agent.
 
 ### Fixed
+- Some aircraft were drawn as the wrong kind of plane: the A319neo, BAe 146 and Antonov An-124 and An-148 as helicopters, the C-130 Hercules as a light aircraft, and many business jets, turboprops and military types as airliners. Filters that hide a group (such as Helicopters) now treat them correctly too.
 - AJet flights (callsigns starting `TKJ`) showed as "Tarkim Havacilik" with no logo, because adsbdb.com's airline list predates AJet. They now show as AJet with its logo. Other out-of-date airline names can be corrected the same way.
 - Aircraft near the ground no longer show negative altitudes such as −600 ft. Barometric altitude can read below zero when air pressure is low, so it is now shown as 0.
 - The ⚙ Settings panel said OpenSky credentials never leave your machine. It now says they are stored on the machine running the app and only sent to OpenSky.

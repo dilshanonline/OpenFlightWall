@@ -159,13 +159,12 @@
     .leaflet-control-attribution { background: #0d1117cc !important; color: #8b949e; }
     .leaflet-control-attribution a { color: #58a6ff; }
 
-    .plane-icon {
-      font-size: 20px;
-      line-height: 20px;
-      color: #58a6ff;
-      text-shadow: 0 0 3px #000, 0 0 6px #000;
-    }
-    .plane-icon.ground { color: #8b949e; }
+    /* Top-view silhouettes (topViewSvg). A dark outline instead of a filter
+       keeps dozens of gliding markers cheap. */
+    .plane-icon { color: #58a6ff; }
+    .plane-icon svg { display: block; overflow: visible; }
+    .plane-icon.ground { color: #8b949e; opacity: 0.7; }
+    .ground-vehicle { width: 10px; height: 10px; border-radius: 50%; background: #6e7681; border: 1.5px solid #0b1020; }
     .plane-label {
       background: #0d1117d9; border: 1px solid #30363d; border-radius: 4px; box-shadow: none;
       color: #e6edf3; font-size: 0.68rem; padding: 0 0.3rem;
@@ -536,6 +535,40 @@
     @keyframes rise { from { transform: translateY(60px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
     @keyframes drift { from { transform: translateX(-30vw); } to { transform: translateX(130vw); } }
 
+    /* Sky that follows the sun at your location (updateSky(): body[data-sky]).
+       Stars are static background dots; only the clouds move. */
+    body[data-sky="day"] :is(.overhead, .wall) {
+      background: linear-gradient(180deg, #0b3a73 0%, #1d5fa3 55%, #3f86c9 100%);
+    }
+    body[data-sky="golden"] :is(.overhead, .wall) {
+      background: linear-gradient(180deg, #14244f 0%, #4a3a6e 50%, #b8655a 85%, #e08f5c 100%);
+    }
+    body[data-sky="twilight"] :is(.overhead, .wall) {
+      background: linear-gradient(180deg, #070d24 0%, #1a2350 60%, #3d3a72 100%);
+    }
+    body[data-sky="night"] :is(.overhead, .wall) {
+      background:
+        radial-gradient(1.5px 1.5px at 12% 18%, #ffffffcc, transparent),
+        radial-gradient(1px 1px at 27% 42%, #ffffff99, transparent),
+        radial-gradient(1.5px 1.5px at 41% 12%, #ffffffb3, transparent),
+        radial-gradient(1px 1px at 58% 30%, #ffffff80, transparent),
+        radial-gradient(1.5px 1.5px at 73% 16%, #ffffffcc, transparent),
+        radial-gradient(1px 1px at 86% 38%, #ffffff99, transparent),
+        radial-gradient(1px 1px at 93% 8%, #ffffffb3, transparent),
+        radial-gradient(1px 1px at 6% 55%, #ffffff66, transparent),
+        radial-gradient(1px 1px at 66% 52%, #ffffff66, transparent),
+        radial-gradient(ellipse at 50% 30%, #121c38 0%, #0a1024 55%, #05070f 100%);
+    }
+    body:is([data-sky="day"], [data-sky="golden"]) :is(.overhead, .wall) :is(.oh-sub, .oh-stat-label, .oh-countdown, .wall-date, .wall-meta) {
+      color: #e6edf3;
+    }
+    body:is([data-sky="day"], [data-sky="golden"]) :is(.overhead, .wall) { text-shadow: 0 1px 3px #00000080; }
+    body:is([data-sky="day"], [data-sky="golden"]) .oh-badge { background: #0d1117b3; border-color: #ffffff33; color: #cfe3ff; }
+    body[data-sky="day"] .oh-cloud { background: #ffffff; opacity: 0.14; }
+    body[data-sky="golden"] .oh-cloud { background: #ffe3cc; opacity: 0.1; }
+    body[data-sky="night"] .oh-cloud { display: none; }
+    body[data-sky="night"] svg .contrail { opacity: 0.35; }
+
     /* Decorative sky: soft clouds drifting behind the plane */
     .oh-sky { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
     .oh-cloud {
@@ -573,6 +606,13 @@
     @keyframes rotorspin { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.55); } }
     svg .prop { animation: propspin 0.09s linear infinite alternate; }
     svg .rotor { transform-box: fill-box; transform-origin: center; animation: rotorspin 0.35s linear infinite; }
+    /* Anti-collision beacons and the tail strobe: opacity only, cheap on a Pi */
+    @keyframes beacon { 0%, 55% { opacity: 1; } 60%, 100% { opacity: 0.15; } }
+    @keyframes strobe { 0%, 6% { opacity: 1; } 10%, 100% { opacity: 0; } }
+    svg .beacon { animation: beacon 1.3s linear infinite; }
+    svg .strobe { animation: strobe 1.6s linear infinite; }
+    /* Bobbing planes get their own layer, so the drop-shadow isn't redrawn every frame */
+    .hero-plane, #oh-plane, .wall-plane { will-change: transform; }
 
     .oh-info { position: relative; width: min(92vw, 720px); }
     :is(.overhead, .wall) h1 {
@@ -819,7 +859,7 @@
     }
     .notice button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
     .notice button.link { background: none; border: none; padding: 0; color: #58a6ff; text-decoration: underline; font-size: inherit; }
-    main.map-mode .notice.show { position: absolute; top: 0.75rem; left: 50%; transform: translateX(-50%);
+    main.map-mode .notice.show { position: absolute; bottom: 1.75rem; left: 50%; transform: translateX(-50%);
       z-index: 1000; max-width: calc(100% - 2rem); margin: 0; box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
 
     /* Data older than STALE_DIM_MS: dim everything that implies "live". */
@@ -879,7 +919,7 @@
 
     /* Last, so it overrides every animation declared above. */
     @media (prefers-reduced-motion: reduce) {
-      #oh-plane, #oh-plane svg, .hero-plane, .wall-plane, .oh-cloud, .oh-badge .dot, svg .prop, svg .rotor { animation: none; }
+      #oh-plane, #oh-plane svg, .hero-plane, .wall-plane, .oh-cloud, .oh-badge .dot, svg .prop, svg .rotor, svg .beacon, svg .strobe { animation: none; }
       .wall-ticker-track { animation: none; }
       .oh-cloud { display: none; }
     }
@@ -1151,7 +1191,7 @@
     let radiusKm = Number(document.body.dataset.defaultRadius) || 30;   // search radius (km); editable in the UI
 
     // Airline logo from Kiwi.com's public CDN (free, no key) using 2-letter IATA code.
-    const logoUrl = (iata) => `https://images.kiwi.com/airlines/64/${iata.toUpperCase()}.png`;
+    const logoUrl = (iata, size = 64) => `https://images.kiwi.com/airlines/${size}/${iata.toUpperCase()}.png`;   // 64 or 128
 
     let userLocation = null;   // {lat, lon} once resolved
     let latestFlights = [];    // most recent API response
@@ -1201,6 +1241,8 @@
     }
 
     {% include "aircraft_names.js" %}
+    {% include "aircraft_types.js" %}
+    {% include "airline_colors.js" %}
 
     function aircraftName(f) {
       return AIRCRAFT_NAMES[(f.aircraft_code || '').toUpperCase()] || f.aircraft_code || null;
@@ -1952,15 +1994,86 @@
         + row('#f85149', 'Emergency');
     }
 
+    // ── Top-view map silhouettes ──
+    // Our own shapes, built from a few numbers per family (nose up, 64×64 box):
+    // fw fuselage half-width, wy/wc wing root and chord, sw half-span, sweep and
+    // tc tip offset and chord, ty/ts tailplane, eng engine positions (span
+    // offsets; negative = on the rear fuselage), k drawn size relative to others.
+    const TOP_VIEWS = {
+      narrow:  { fw: 3,   wy: 22, wc: 12, sw: 27, sweep: 12, tc: 4, ty: 48, ts: 11, eng: [11], k: 1 },
+      wide:    { fw: 4,   wy: 20, wc: 15, sw: 30, sweep: 13, tc: 4, ty: 48, ts: 13, eng: [12], k: 1.18 },
+      quad:    { fw: 4,   wy: 20, wc: 15, sw: 30, sweep: 13, tc: 4, ty: 48, ts: 13, eng: [10, 20], k: 1.22 },
+      rear:    { fw: 2.8, wy: 24, wc: 10, sw: 23, sweep: 8,  tc: 4, ty: 52, ts: 10, eng: [-5.5], k: .92 },
+      biz:     { fw: 2.5, wy: 25, wc: 9,  sw: 20, sweep: 7,  tc: 4, ty: 52, ts: 9,  eng: [-5], k: .78 },
+      prop:    { fw: 2.8, wy: 22, wc: 8,  sw: 27, sweep: 0,  tc: 6, ty: 50, ts: 10, eng: [9], props: true, k: .9 },
+      light:   { fw: 3.6, wy: 19, wc: 11, sw: 25, sweep: 0,  tc: 9, ty: 47, ts: 11, eng: [], k: .74 },
+      mil:     { fw: 4,   wy: 19, wc: 14, sw: 30, sweep: 9,  tc: 5, ty: 48, ts: 12, eng: [10, 19], k: 1.15 },
+    };
+    const TOP_VIEW_OF = {
+      narrow: 'narrow', regional: 'narrow', widetwin: 'wide', tri: 'wide', quad: 'quad', rearjet: 'rear',
+      bizjet: 'biz', tprop: 'prop', milprop: 'prop', light: 'light', lighttwin: 'light', glider: 'light',
+      miljet: 'mil',
+    };
+    const topViewCache = new Map();
+
+    function topViewSvg(fam) {
+      if (topViewCache.has(fam)) return topViewCache.get(fam);
+      const n = svgNum;
+      let body;
+      if (fam === 'heli' || fam === 'heli2') {
+        body = `<circle cx="32" cy="26" r="25" fill="currentColor" fill-opacity="0.12"/>
+          <path d="M32,10 C38,10 41,16 41,23 C41,31 37,35 34,36 L33.2,55 L39,55 L39,58.5 L25,58.5 L25,55 L30.8,55 L30,36 C27,35 23,31 23,23 C23,16 26,10 32,10 Z"
+                fill="currentColor" stroke="#0b1020" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M9,12 L55,40 M55,12 L9,40" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M9,12 L55,40 M55,12 L9,40" stroke="#0b1020" stroke-width="0.8" stroke-linecap="round" opacity="0.6"/>`;
+      } else if (fam === 'fighter') {
+        body = `<path d="M32,2 C34,6 35,14 35,22 L58,46 L58,50 L36,48 L37,54 L44,60 L44,62 L32,60 L20,62 L20,60 L27,54 L28,48 L6,50 L6,46 L29,22 C29,14 30,6 32,2 Z"
+                fill="currentColor" stroke="#0b1020" stroke-width="1.4" stroke-linejoin="round"/>`;
+      } else {
+        const v = TOP_VIEWS[TOP_VIEW_OF[fam]] || TOP_VIEWS.narrow;
+        const c = 32;
+        const right = [
+          [c + v.fw * .6, 6], [c + v.fw, 12], [c + v.fw, v.wy], [c + v.sw, v.wy + v.sweep],
+          [c + v.sw, v.wy + v.sweep + v.tc], [c + v.fw, v.wy + v.wc], [c + v.fw * .75, v.ty],
+          [c + v.ts, v.ty + 5], [c + v.ts, v.ty + 8], [c + v.fw * .35, 59],
+        ];
+        const left = right.slice().reverse().map(([x, y]) => [2 * c - x, y]);
+        const pts = [...right, [c, 60], ...left];
+        const outline = `M${c},3 ` + pts.map(([x, y]) => `L${n(x)},${n(y)}`).join(' ') + ' Z';
+        const engines = v.eng.map((e) => {
+          if (e < 0) {   // rear-fuselage pods
+            return [-1, 1].map((s) => `<rect x="${n(c + s * -e - 1.8)}" y="43" width="3.6" height="8" rx="1.8"/>`).join('');
+          }
+          const y = v.wy + v.sweep * (e / v.sw);
+          return [-1, 1].map((s) => v.props
+            ? `<rect x="${n(c + s * e - 1.6)}" y="${n(y - 5)}" width="3.2" height="9" rx="1.4"/><rect x="${n(c + s * e - 5)}" y="${n(y - 6)}" width="10" height="1.4" rx=".7"/>`
+            : `<rect x="${n(c + s * e - 2)}" y="${n(y - 4)}" width="4" height="9" rx="2"/>`).join('');
+        }).join('');
+        body = `<path d="${outline}" fill="currentColor" stroke="#0b1020" stroke-width="1.4" stroke-linejoin="round"/>
+          <g fill="currentColor" stroke="#0b1020" stroke-width="1">${engines}</g>`;
+      }
+      topViewCache.set(fam, body);
+      return body;
+    }
+
+    const GROUND_VEHICLE_CODES = new Set(['SERV', 'GRND', 'GND', 'TWR', 'BALL', 'UAV']);
+
     function planeIcon(f) {
       const heading = f.heading_deg || 0;
-      const size = planeIconSize();
+      if (GROUND_VEHICLE_CODES.has((f.aircraft_code || '').toUpperCase())) {
+        return L.divIcon({ className: '', html: '<div class="ground-vehicle"></div>', iconSize: [10, 10], iconAnchor: [5, 5] });
+      }
+      const fam = aircraftProfile(f).fam;
+      const v = TOP_VIEWS[TOP_VIEW_OF[fam]];
+      // Parked and taxiing aircraft are drawn smaller so a busy apron doesn't become one blob.
+      const size = Math.round(planeIconSize() * (v ? v.k : fam === 'heli2' ? 1 : .85) * (f.on_ground ? .62 : 1));
       const color = isEmergency(f) ? '' : `color:${altitudeColor(f)};`;
-      // The ✈ glyph points east (90°) unrotated, so subtract 90° to align it with the heading.
+      // The silhouettes point north, so they rotate by the heading directly.
       return L.divIcon({
         className: '',
         html: `<div class="plane-icon ${f.on_ground ? 'ground' : ''} ${isEmergency(f) ? 'emergency' : ''}"
-                    style="${color}transform: rotate(${heading - 90}deg); font-size:${size}px; line-height:${size}px;">✈</div>`,
+                    style="${color}width:${size}px;height:${size}px;transform:rotate(${heading}deg);">
+                 <svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">${topViewSvg(fam)}</svg></div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
       });
@@ -1968,7 +2081,7 @@
 
     // Only swap the icon when something visible changed, so it does not flicker.
     function updatePlaneIcon(m, force = false) {
-      const key = `${m.f.heading_deg || 0}|${altitudeColor(m.f)}|${isEmergency(m.f)}|${planeIconSize()}`;
+      const key = `${m.f.heading_deg || 0}|${altitudeColor(m.f)}|${isEmergency(m.f)}|${planeIconSize()}|${m.f.aircraft_code || ''}`;
       if (force || key !== m.iconKey) { m.marker.setIcon(planeIcon(m.f)); m.iconKey = key; }
     }
 
@@ -2769,268 +2882,608 @@
     }
 
     // ── Vector aircraft art ──
-    // Rough airframe family from the ICAO type code (hexdb / adsbdb), used to
-    // pick the side-profile drawing. Anything unrecognised draws as a narrow-body.
+    // Each plane is drawn from its type: AIRCRAFT_TYPES (templates/aircraft_types.js)
+    // gives the family, length and features; FAMILIES below holds each family's
+    // proportions. Paths are our own (no third-party artwork). Everything is drawn
+    // nose-right in a 640×200 viewBox and mirrored for westbound planes.
+
+    // Drawing family → the class used by filters (FILTER_GROUPS). Keep these names.
+    const FAMILY_CLASS = {
+      narrow: 'narrow', regional: 'narrow', widetwin: 'wide', tri: 'wide', quad: 'quad',
+      rearjet: 'rearjet', bizjet: 'bizjet', tprop: 'turboprop', light: 'light', lighttwin: 'light',
+      milprop: 'turboprop', miljet: 'quad', fighter: 'bizjet', heli: 'heli', heli2: 'heli', glider: 'light',
+    };
+    const CLASS_FAMILY = {
+      narrow: 'narrow', wide: 'widetwin', quad: 'quad', rearjet: 'rearjet', bizjet: 'bizjet',
+      turboprop: 'tprop', light: 'light', heli: 'heli',
+    };
+
+    // Airframe class from the ICAO type code: the type table first, then prefix
+    // rules for codes it doesn't list. Anything unrecognised is a narrow-body.
     function aircraftClass(code) {
       const c = (code || '').toUpperCase();
+      const t = AIRCRAFT_TYPES[c];
+      if (t) return /\btp\b/.test(t[2]) ? 'turboprop' : FAMILY_CLASS[t[0]];
       if (/^(B74|A38|A34|IL96)/.test(c)) return 'quad';
-      if (/^(B76|B77|B78|A30|A310|A33|A35|MD11|DC10|L101)/.test(c)) return 'wide';
+      if (/^(B76|B77|B78|A30|A31|A33|A35|MD11|DC10|L101)/.test(c)) return 'wide';
       if (/^(CRJ|MD8|MD9|B712|F70|F100|DC9|E135|E145|E35L|E45X)/.test(c)) return 'rearjet';
-      if (/^(C25|C5|C68|C70|C75|LJ|FA|GL|G[1-9]|CL3|CL6|E50P|E55P|PRM1|HDJT|PC24|BE40|H25)/.test(c)) return 'bizjet';
-      if (/^(AT4|AT7|DH8|SF34|JS3|JS4|B190|C208|PC12|D328|SW4|BE20|BE9|F50|L410|DHC6)/.test(c)) return 'turboprop';
-      if (/^(C1\d\d|C2\d\d|P28|PA|SR2|DA[24]|M20|BE\d\d|AA5|TB|DR4)/.test(c)) return 'light';
-      if (/^(EC|H1|H2|AS3|AS5|A1\d|AW|B06|B4|B2|R22|R44|R66|S76|S92|EH10|MI|NH90|UH|H60)/.test(c)) return 'heli';
+      if (/^(C25|C5\d|C68|C70|C75|LJ|FA\d|F2TH|F900|GL|GA\dC|CL\d|E50P|E55P|E545|E550|PRM1|HDJT|PC24|BE40|H25)/.test(c)) return 'bizjet';
+      if (/^(AT4|AT7|DH8|SF34|SB20|JS3|JS4|B190|B350|C208|PC12|PC6|D328|SW4|BE20|BE9|F50|L410|DHC6|TBM|BN2|C130|A400)/.test(c)) return 'turboprop';
+      if (/^(EC\d\d|H1[256]\d|AS\d\d|A1[0-8]9|AW\d|B06|B407|B412|B429|B505|R22|R44|R66|S76|S92|EH10|MI\d|NH90|UH\d|H60|H47)/.test(c)) return 'heli';
+      if (/^(C1[5-8]\d|C2[01]\d|C3\d\d|C4\d\d|P28|P32|PA\d|SR2|S22|DA[2-6]|DV2|M20|BE[35]\d|AA5|TB\d|DR4|G1\d\d|C42|EV97|GLID)/.test(c)) return 'light';
       return 'narrow';
     }
 
-    // Side-profile proportions per family (viewBox 640×200, nose to the right).
-    // T/N = tail/nose x, top/h = fuselage top and height, k = tail scale,
-    // es = engine scale, ttail = T-tail, wing = low|high, engines = where they hang.
-    const AIRFRAMES = {
-      narrow:    { T: 36,  N: 622, top: 94,  h: 52, k: 1,    es: 1,    win: 13, wing: 'low',  engines: 'wing2' },
-      wide:      { T: 14,  N: 630, top: 88,  h: 62, k: 1.15, es: 1.3,  win: 12, wing: 'low',  engines: 'wing2' },
-      quad:      { T: 14,  N: 630, top: 88,  h: 62, k: 1.15, es: 1.05, win: 12, wing: 'low',  engines: 'wing4', hump: true },
-      rearjet:   { T: 60,  N: 610, top: 98,  h: 44, k: 0.9,  es: 0.9,  win: 13, wing: 'low',  engines: 'rear', ttail: true },
-      bizjet:    { T: 150, N: 540, top: 102, h: 38, k: 0.75, es: 0.7,  win: 24, wing: 'low',  engines: 'rear', ttail: true },
-      turboprop: { T: 70,  N: 600, top: 98,  h: 46, k: 0.95, es: 0.9,  win: 16, wing: 'high', engines: 'prop2', ttail: true },
-      light:     { T: 170, N: 500, top: 104, h: 34, k: 0.7,  es: 0.8,  win: 0,  wing: 'high', engines: 'nose', gear: true },
+    // Everything the drawing needs to know about this aircraft's type.
+    function aircraftProfile(f) {
+      const code = (f.aircraft_code || '').toUpperCase();
+      const t = AIRCRAFT_TYPES[code];
+      const fam = t ? t[0] : CLASS_FAMILY[aircraftClass(code)];
+      return { fam, len: t ? t[1] : null, flags: new Set(t ? t[2].split(/\s+/).filter(Boolean) : []) };
+    }
+
+    // Proportions per family. L/h: drawn length and fuselage height at the
+    // family's reference length (ref, metres); nose/cone: nose and tail-cone
+    // length as a share of L; fin: fin height as a multiple of h; es: engine
+    // scale; win: window pitch (0 = no airliner window row); wing: hi|lo;
+    // eng: wing | wing4 | rear | prop | prop4 | jet4 | nose | none.
+    const FAMILIES = {
+      narrow:    { L: 560, h: 50, ref: 38, nose: .1,  cone: .24, fin: 1.3,  es: 1,    win: 11, wing: 'lo', eng: 'wing' },
+      regional:  { L: 510, h: 46, ref: 34, nose: .1,  cone: .24, fin: 1.3,  es: .9,   win: 11, wing: 'lo', eng: 'wing' },
+      widetwin:  { L: 600, h: 62, ref: 64, nose: .09, cone: .22, fin: 1.15, es: 1.45, win: 11, wing: 'lo', eng: 'wing' },
+      tri:       { L: 600, h: 62, ref: 60, nose: .09, cone: .22, fin: 1.05, es: 1.3,  win: 11, wing: 'lo', eng: 'wing' },
+      quad:      { L: 610, h: 62, ref: 68, nose: .09, cone: .22, fin: 1.15, es: 1.15, win: 11, wing: 'lo', eng: 'wing4' },
+      rearjet:   { L: 520, h: 44, ref: 34, nose: .1,  cone: .25, fin: 1.45, es: .95,  win: 11, wing: 'lo', eng: 'rear' },
+      bizjet:    { L: 450, h: 40, ref: 20, nose: .17, cone: .27, fin: 1.4,  es: .75,  win: 26, wing: 'lo', eng: 'rear' },
+      tprop:     { L: 480, h: 46, ref: 25, nose: .1,  cone: .28, fin: 1.4,  es: .9,   win: 15, wing: 'hi', eng: 'prop' },
+      light:     { L: 360, h: 40, ref: 8,  nose: .2,  cone: .4,  fin: 1.25, es: .8,  win: 0,  wing: 'hi', eng: 'nose' },
+      lighttwin: { L: 390, h: 40, ref: 10, nose: .18, cone: .36, fin: 1.25, es: .62,  win: 0,  wing: 'lo', eng: 'prop' },
+      glider:    { L: 400, h: 30, ref: 7,  nose: .22, cone: .45, fin: 1.6,  es: 0,    win: 0,  wing: 'hi', eng: 'none' },
+      milprop:   { L: 560, h: 60, ref: 35, nose: .1,  cone: .3,  fin: 1.25, es: .9,   win: 0,  wing: 'hi', eng: 'prop4' },
+      miljet:    { L: 600, h: 64, ref: 55, nose: .09, cone: .3,  fin: 1.1,  es: 1.05, win: 0,  wing: 'hi', eng: 'jet4' },
     };
 
     const svgNum = (v) => Math.round(v * 10) / 10;
 
-    // Shared <defs>: paint gradients plus the trail. `id` keeps copies apart.
-    function planeDefs(id, extra = '') {
-      return `
-          <defs>
-            <linearGradient id="${id}Body" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="#e3e9f2"/><stop offset="1" stop-color="#aab6c8"/>
-            </linearGradient>
-            <linearGradient id="${id}Fin" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d4dcea"/>
-            </linearGradient>
-            <linearGradient id="${id}Wing" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#c9d2df"/><stop offset="1" stop-color="#8794a8"/>
-            </linearGradient>
-            <linearGradient id="${id}Trail" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.35"/>
-            </linearGradient>
-            ${extra}
-          </defs>`;
+    // ── Colour helpers ──
+    function hexRgb(hex) {
+      const v = parseInt(hex.slice(1), 16);
+      return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    }
+    function mixHex(hex, toward, amount) {   // toward: '#000000' darkens, '#ffffff' lightens
+      const a = hexRgb(hex), b = hexRgb(toward);
+      return '#' + a.map((c, i) => Math.round(c + (b[i] - c) * amount).toString(16).padStart(2, '0')).join('');
+    }
+    function luminance(hex) {
+      const [r, g, b] = hexRgb(hex).map((c) => {
+        const s = c / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
-    // Side-profile aircraft as an inline SVG, shaped by aircraftClass(). The
-    // airline logo is painted onto the tail fin by loadTailLogo(); until it loads
-    // (or if there is none) the fin shows the airline's ICAO code instead. `id`
-    // prefixes every element id so several drawings can share one page.
-    function planeSvg(f, id) {
-      const cls = aircraftClass(f.aircraft_code);
-      const code = f.airline_icao || ((f.callsign || '').match(/^[A-Z]{3}/) || [''])[0] || '✈';
-      // Westbound planes fly right-to-left; mirror the drawing but counter-flip
-      // the logo and lettering around their own centres so they stay readable.
-      const flip = isWestbound(f);
-      const unflip = (cx) => flip ? ` transform="translate(${svgNum(cx * 2)},0) scale(-1,1)"` : '';
-      const body = cls === 'heli' ? heliBody(f, id, code, unflip) : jetBody(f, id, code, unflip, AIRFRAMES[cls]);
-      return `
-        <svg viewBox="0 0 640 200" data-icao="${esc(f.icao24)}" data-class="${cls}" role="img"
-             aria-label="${esc(f.airline_name || code)} aircraft">
-          ${body.defs}
-          <g${flip ? ' transform="translate(640,0) scale(-1,1)"' : ''}>${body.art}</g>
-        </svg>`;
+    // Airline colours (templates/airline_colors.js) or the neutral house livery.
+    const HOUSE_LIVERY = ['#1f6feb', '#1f6feb'];
+    function airlineCode(f) {
+      return f.airline_icao || ((f.callsign || '').match(/^[A-Z]{3}/) || [''])[0];
+    }
+    function livery(f) {
+      const icao = airlineCode(f);
+      const colorsOf = AIRLINE_COLORS[icao] || AIRLINE_COLORS[AIRLINE_COLOR_ALIASES[icao]];
+      const [tail, accent] = colorsOf || HOUSE_LIVERY;
+      return {
+        icao,
+        tail,
+        accent,
+        // Lettering must stay readable on the white fuselage.
+        text: luminance(accent) > 0.45 ? '#1b2a3e' : accent,
+        finText: luminance(tail) > 0.45 ? '#1b2a3e' : '#ffffff',
+        cargo: CARGO_OPERATORS.has(icao),
+        house: !colorsOf,
+      };
     }
 
-    // Fixed-wing drawing built from an AIRFRAMES profile.
-    function jetBody(f, id, code, unflip, p) {
-      const { T, N, top, h, k, es } = p;
-      const L = N - T, bot = top + h, mid = top + h / 2, hs = h / 52;
-      const n = svgNum;
-      const isLight = p.engines === 'nose';
-
-      const fuselage = `M${n(T)},${n(top + h * .2)} C${n(T + L * .04)},${n(top + h * .04)} ${n(T + L * .1)},${top} ${n(T + L * .15)},${top}
-        L${n(N - L * .15)},${top} C${n(N - L * .07)},${top} ${n(N - L * .01)},${n(top + h * .27)} ${N},${n(top + h * .54)}
-        C${n(N - L * .02)},${n(top + h * .85)} ${n(N - L * .07)},${bot} ${n(N - L * .14)},${bot}
-        L${n(T + L * .17)},${bot} C${n(T + L * .1)},${bot} ${n(T + L * .04)},${n(top + h * .69)} ${n(T)},${n(top + h * .2)} Z`;
-
-      // Vertical fin (conventional or T-tail) and where the logo sits on it.
-      const fin = p.ttail
-        ? `M${n(T + 20 * k)},${top + 8} L${n(T + 2 * k)},${n(top - 75 * k)} L${n(T + 40 * k)},${n(top - 75 * k)} L${n(T + 110 * k)},${top + 2} Z`
-        : `M${n(T + 30 * k)},${top + 10} L${n(T - 2 * k)},${n(top - 80 * k)} L${n(T + 48 * k)},${n(top - 80 * k)} L${n(T + 140 * k)},${top + 2} Z`;
-      const finTop = p.ttail ? top - 75 * k : top - 80 * k;
-      const lx = p.ttail ? T + 44 * k : T + 58 * k, ly = top - 32 * k;
-      const finMark = isLight
-        // Light aircraft carry their registration on the fin instead of a logo.
-        ? `<text x="${n(lx)}" y="${n(ly + 4)}" text-anchor="middle"${unflip(lx)} font-size="${n(12 * k)}" font-weight="800"
-                 fill="#0b3d91" font-family="system-ui, sans-serif">${esc(f.registration || code)}</text>`
-        : `<g${unflip(lx)}>
-              <image id="${id}-tail-logo" x="${n(lx - 28 * k)}" y="${n(ly - 22 * k)}" width="${n(56 * k)}" height="${n(44 * k)}"
-                     preserveAspectRatio="xMidYMid meet" visibility="hidden"/>
-              <text id="${id}-tail-code" x="${n(lx)}" y="${n(ly + 8 * k)}" text-anchor="middle"
-                    font-size="${n(22 * k)}" font-weight="800" fill="#0b3d91" font-family="system-ui, sans-serif">${esc(code)}</text>
-            </g>`;
-      const stab = p.ttail
-        ? `<path d="M${n(T + 52 * k)},${n(finTop + 4)} L${n(T - 14 * k)},${n(finTop - 6)} L${n(T - 6 * k)},${n(finTop + 3)} L${n(T + 54 * k)},${n(finTop + 8)} Z"
-                 fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`
-        : `<path d="M${n(T + 84 * k)},${n(mid + 2)} L${n(T + 14 * k)},${n(mid - 10)} L${n(T + 24 * k)},${n(mid)} L${n(T + 88 * k)},${n(mid + 8)} Z"
-                 fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`;
-
-      // Cabin windows (light aircraft get two big cabin windows instead).
-      let windows = '';
-      const wy = top + h * .44, ww = 7 * hs, wh = 9 * hs;
-      if (isLight) {
-        windows = `<path d="M${n(N - L * .42)},${n(top + 4)} L${n(N - L * .24)},${n(top + 4)} L${n(N - L * .16)},${n(top + h * .5)} L${n(N - L * .42)},${n(top + h * .5)} Z"/>
-                   <rect x="${n(N - L * .58)}" y="${n(top + 5)}" width="${n(L * .13)}" height="${n(h * .42)}" rx="3"/>`;
-      } else {
-        for (let x = T + L * .2; x <= N - L * .18; x += p.win) {
-          windows += `<rect x="${n(x)}" y="${n(wy)}" width="${n(ww)}" height="${n(wh)}" rx="${n(3 * hs)}"/>`;
-        }
-      }
-      const cockpit = isLight ? '' :
-        `<path d="M${n(N - 46 * hs)},${n(top + 12 * hs)} L${n(N - 22 * hs)},${n(top + 16 * hs)} L${n(N - 15 * hs)},${n(top + 24 * hs)} L${n(N - 44 * hs)},${n(top + 22 * hs)} Z" fill="#1b2a3e"/>
-         <rect x="${n(N - 86 * hs)}" y="${n(top + 7 * hs)}" width="${n(11 * hs)}" height="${n(28 * hs)}" rx="3" fill="none" stroke="#9aa7ba" stroke-width="1"/>`;
-
-      // 747-style upper deck.
-      const hump = p.hump
-        ? `<path d="M${n(N - L * .42)},${top + 2} C${n(N - L * .3)},${n(top - h * .3)} ${n(N - L * .12)},${n(top - h * .34)} ${n(N - L * .035)},${n(top + h * .3)} Z"
-                 fill="url(#${id}Body)"/>
-           <path d="M${n(N - L * .42)},${top + 2} C${n(N - L * .3)},${n(top - h * .3)} ${n(N - L * .12)},${n(top - h * .34)} ${n(N - L * .035)},${n(top + h * .3)}"
-                 fill="none" stroke="#9aa7ba" stroke-width="1"/>
-           <g fill="#1b2a3e">${Array.from({ length: 9 }, (_, i) =>
-             `<rect x="${n(N - L * .33 + i * 11)}" y="${n(top - h * .13)}" width="${n(ww)}" height="${n(wh * .8)}" rx="2"/>`).join('')}</g>`
-        : '';
-
-      // Livery lettering along the fuselage, sized to the space available.
-      const nameStart = T + L * .2, nameEnd = p.wing === 'high' ? N - L * .52 : N - L * .18;
-      const name = isLight ? '' : (f.airline_name || '').slice(0, Math.max(0, Math.floor((nameEnd - nameStart) / (9 * hs))));
-      const nameX = (nameStart + nameEnd) / 2;
-
-      // Wings and engines.
-      const nacelle = (x, y, len, ht) => `
-          <rect x="${n(x)}" y="${n(y)}" width="${n(len)}" height="${n(ht)}" rx="${n(ht / 2)}" fill="url(#${id}Body)" stroke="#7d8aa0" stroke-width="0.8"/>
-          <ellipse cx="${n(x + len - 2)}" cy="${n(y + ht / 2)}" rx="${n(ht * .2)}" ry="${n(ht * .42)}" fill="#30363d"/>`;
-      const prop = (cx, cy, r) => `
-          <ellipse class="prop" cx="${n(cx)}" cy="${n(cy)}" rx="${n(r * .09)}" ry="${n(r)}" fill="#c9d2df" opacity="0.35"/>
-          <ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(r * .12)}" ry="${n(r * .16)}" fill="#30363d"/>`;
-      let wing = '', engines = '', rearEngines = '';
-      const rootF = N - L * .382, rootR = N - L * .498, tipF = N - L * .604, tipR = N - L * .666;
-      if (p.wing === 'low') {
-        const ry = top + h * .69, ty = ry + 56 * Math.min(hs, 1);
-        wing = `<path d="M${n(rootR)},${n(ry)} L${n(rootF)},${n(ry)} L${n(tipF)},${n(ty)} L${n(tipR)},${n(ty)} Z"
-                      fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`;
-        const pod = (t) => {
-          const x = rootF + (tipF - rootF) * t, y = ry + (ty - ry) * t;
-          const len = 72 * es, ht = 26 * es;
-          return `<rect x="${n(x - 34 * es)}" y="${n(y + 6)}" width="${n(8 * es)}" height="${n(12 * es)}" fill="#8794a8"/>`
-               + nacelle(x - len + 2, y + 14 * es, len, ht);
-        };
-        if (p.engines === 'wing2') engines = pod(.08);
-        if (p.engines === 'wing4') engines = pod(.5) + pod(.06);
-      } else {
-        // High wing: an aerofoil slab sitting on the cabin roof.
-        const wt = 9 * hs + 3;
-        wing = `<path d="M${n(rootR - 6)},${n(top + 2)} C${n(rootR)},${n(top - wt)} ${n(rootF - 10)},${n(top - wt - 2)} ${n(rootF + 8)},${n(top - 2)}
-                        C${n(rootF)},${n(top + 3)} ${n(rootR + 10)},${n(top + 4)} ${n(rootR - 6)},${n(top + 2)} Z"
-                      fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`;
-        if (p.engines === 'prop2') {
-          const len = 70 * es, ht = 20 * es, x = rootF - len * .45, y = top - ht * .45;
-          engines = nacelle(x, y, len, ht) + prop(x + len + 3, y + ht / 2, 38 * es);
-        }
-        if (p.engines === 'nose') engines = prop(N + 3, top + h * .54, 30 * es);
-      }
-      if (p.engines === 'rear') {
-        const len = 78 * es, ht = 24 * es, x = T + L * .17;
-        rearEngines = `<rect x="${n(x + len * .45)}" y="${n(top + 4)}" width="${n(14 * es)}" height="${n(10 * es)}" fill="#8794a8"/>`
-                    + nacelle(x, top - ht * .35, len, ht);
-      }
-      const gear = p.gear
-        ? `<g stroke="#5b6778" stroke-width="2.5"><line x1="${n(N - L * .45)}" y1="${bot}" x2="${n(N - L * .5)}" y2="${bot + 22}"/>
-             <line x1="${n(N - L * .08)}" y1="${bot - 4}" x2="${n(N - L * .08)}" y2="${bot + 22}"/></g>
-           <g fill="#1b2a3e"><circle cx="${n(N - L * .5)}" cy="${bot + 24}" r="7"/><circle cx="${n(N - L * .08)}" cy="${bot + 24}" r="6"/></g>`
-        : '';
-
-      const defs = planeDefs(id, `<clipPath id="${id}FuseClip"><path d="${fuselage}"/></clipPath>
-            <clipPath id="${id}FinClip"><path d="${fin}"/></clipPath>`);
-      const trailY = p.wing === 'low' ? top + h * .69 + 30 * es : mid;
-      const art = `
-          <rect x="0" y="${n(trailY)}" width="${n(T + L * .45)}" height="5" rx="2.5" fill="url(#${id}Trail)"/>
-
-          <!-- tail fin with airline logo -->
-          <path d="${fin}" fill="url(#${id}Fin)" stroke="#9aa7ba" stroke-width="1"/>
-          <g clip-path="url(#${id}FinClip)">
-            <rect x="0" y="${n(finTop)}" width="${n(T + 200)}" height="${n(9 * k)}" fill="#1f6feb"/>
-            ${finMark}
-          </g>
-          ${stab}
-
-          <!-- fuselage -->
-          <path d="${fuselage}" fill="url(#${id}Body)" stroke="#9aa7ba" stroke-width="1"/>
-          ${hump}
-          <g clip-path="url(#${id}FuseClip)">
-            <rect x="0" y="${n(top + h * .71)}" width="640" height="${n(4 * hs)}" fill="#1f6feb"/>
-          </g>
-          <g fill="#1b2a3e">${windows}</g>
-          ${cockpit}
-          <text x="${n(nameX)}" y="${n(top + 17 * hs)}" text-anchor="middle"${unflip(nameX)}
-                font-size="${n(14 * hs)}" font-weight="700" letter-spacing="1" fill="#0b3d91" font-family="system-ui, sans-serif">${esc(name)}</text>
-          <text x="${n(T + L * .21)}" y="${bot - 3}" text-anchor="middle"${unflip(T + L * .21)}
-                font-size="8" fill="#5b6778" font-family="'Courier New', monospace">${isLight ? '' : esc(f.registration || '')}</text>
-          ${rearEngines}
-          ${gear}
-
-          <!-- near wing + engines -->
-          ${wing}
-          ${engines}`;
-      return { defs, art };
+    // "British Airways World Cargo" → "British Airways…" when space is short.
+    function fitName(name, maxChars) {
+      if (!name || maxChars < 4) return '';
+      if (name.length <= maxChars) return name;
+      const cut = name.slice(0, maxChars - 1);
+      const space = cut.lastIndexOf(' ');
+      return (space >= 3 ? cut.slice(0, space) : cut).replace(/[\s,.-]+$/, '') + '…';
     }
 
-    // Helicopter: cabin, tail boom, rotors and skids, logo on the cabin side.
-    function heliBody(f, id, code, unflip) {
-      const lx = 400, ly = 112;
-      const art = `
-          <rect x="0" y="108" width="200" height="4" rx="2" fill="url(#${id}Trail)" opacity="0.6"/>
-          <!-- tail boom, fin and tail rotor -->
-          <path d="M330,98 L110,104 L110,114 L330,128 Z" fill="url(#${id}Body)" stroke="#9aa7ba" stroke-width="1"/>
-          <path d="M126,104 L96,58 L118,58 L146,103 Z" fill="url(#${id}Fin)" stroke="#9aa7ba" stroke-width="1"/>
-          <ellipse class="prop" cx="108" cy="72" rx="4" ry="28" fill="#c9d2df" opacity="0.35"/>
-          <path d="M150,112 L130,124 L142,124 L164,113 Z" fill="url(#${id}Wing)"/>
-          <!-- cabin -->
-          <path d="M300,88 C330,62 420,56 470,66 C512,74 536,100 532,124 C528,144 500,150 460,150 L330,150 C300,150 290,120 300,88 Z"
-                fill="url(#${id}Body)" stroke="#9aa7ba" stroke-width="1"/>
-          <path d="M470,70 C500,78 522,96 526,116 L478,116 Z" fill="#1b2a3e"/>
-          <rect x="422" y="78" width="40" height="34" rx="6" fill="#1b2a3e"/>
-          <rect x="300" y="128" width="236" height="4" fill="#1f6feb"/>
-          <g${unflip(lx - 50)}>
-            <image id="${id}-tail-logo" x="${lx - 78}" y="${ly - 26}" width="56" height="40"
-                   preserveAspectRatio="xMidYMid meet" visibility="hidden"/>
-            <text id="${id}-tail-code" x="${lx - 50}" y="${ly}" text-anchor="middle"
-                  font-size="20" font-weight="800" fill="#0b3d91" font-family="system-ui, sans-serif">${esc(code)}</text>
-          </g>
-          <!-- rotor mast and blades -->
-          <rect x="392" y="44" width="10" height="20" fill="#8794a8"/>
-          <path d="M360,62 C380,52 420,52 440,62 Z" fill="url(#${id}Wing)"/>
-          <rect class="rotor" x="150" y="40" width="500" height="5" rx="2.5" fill="#8794a8" opacity="0.7"/>
-          <!-- skids -->
-          <g stroke="#5b6778" stroke-width="3" fill="none">
-            <path d="M350,150 L340,172 M480,150 L490,172"/>
-            <path d="M300,174 L540,174 C552,174 556,168 558,162"/>
-          </g>`;
-      return { defs: planeDefs(id), art };
+    // Gear down on the ground, and on the way in or out of an airport.
+    function gearDown(f) {
+      if (f.on_ground) return true;
+      const alt = f.altitude_ft;
+      if (alt == null) return false;
+      return alt < 1000 || (alt < 2500 && (f.vertical_rate ?? 0) < -1.5);
+    }
+
+    // Nose up when climbing, gently down when descending (degrees, SVG sense).
+    function planePitch(f) {
+      if (f.on_ground) return 0;
+      const vr = f.vertical_rate ?? 0;
+      return svgNum(vr > 0 ? -Math.min(6, vr * 0.6) : Math.min(3, -vr * 0.4));
     }
 
     // Westbound aircraft are drawn nose-left.
     const isWestbound = (f) => f.heading_deg != null && f.heading_deg > 180;
 
+    // Shared <defs>, prefixed by `id` so several drawings can share one page.
+    function planeDefs(id, liv, extra = '') {
+      return `
+          <defs>
+            <linearGradient id="${id}Body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#f2f5f9"/>
+              <stop offset="0.78" stop-color="#cfd7e2"/><stop offset="1" stop-color="#97a4b6"/>
+            </linearGradient>
+            <linearGradient id="${id}Shine" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0.1" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.2" stop-color="#ffffff" stop-opacity="0.85"/>
+              <stop offset="0.32" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="${id}Fin" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="${mixHex(liv.tail, '#ffffff', 0.18)}"/><stop offset="0.55" stop-color="${liv.tail}"/>
+              <stop offset="1" stop-color="${mixHex(liv.tail, '#000000', 0.28)}"/>
+            </linearGradient>
+            <linearGradient id="${id}Wing" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#dde3eb"/><stop offset="1" stop-color="#8794a8"/>
+            </linearGradient>
+            <linearGradient id="${id}WingLo" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#eef2f7"/><stop offset="0.5" stop-color="#c3ccd8"/><stop offset="1" stop-color="#8f9cb0"/>
+            </linearGradient>
+            <linearGradient id="${id}Eng" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fbfcfe"/><stop offset="0.55" stop-color="#d3dae4"/><stop offset="1" stop-color="#8a97ab"/>
+            </linearGradient>
+            <linearGradient id="${id}Trail" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.55"/>
+            </linearGradient>
+            ${extra}
+          </defs>`;
+    }
+
+    // Side-profile aircraft as an inline SVG. The airline logo is painted onto
+    // the fin by loadTailLogo(); until it loads (or if there is none) the fin
+    // shows the airline's ICAO code. `id` prefixes every element id.
+    function planeSvg(f, id) {
+      const P = aircraftProfile(f);
+      const liv = livery(f);
+      const code = liv.icao || '✈';
+      // Westbound planes fly right-to-left; mirror the drawing but counter-flip
+      // the logo and lettering around their own centres so they stay readable.
+      const flip = isWestbound(f);
+      const unflip = (cx) => flip ? ` transform="translate(${svgNum(cx * 2)},0) scale(-1,1)"` : '';
+      const ctx = { f, id, P, liv, code, flip, unflip, big: id !== 'hero' };
+      const body = P.fam === 'heli' || P.fam === 'heli2' ? heliBody(ctx)
+        : P.fam === 'fighter' ? fighterBody(ctx) : jetBody(ctx);
+      return `
+        <svg viewBox="0 0 640 200" data-icao="${esc(f.icao24)}" data-class="${aircraftClass(f.aircraft_code)}"
+             data-fam="${P.fam}" role="img" aria-label="${esc(f.airline_name || code)} aircraft">
+          ${planeDefs(id, liv, body.defs || '')}
+          <g${flip ? ' transform="translate(640,0) scale(-1,1)"' : ''}>
+            ${body.trail || ''}
+            <g transform="rotate(${planePitch(f)} 320 112)">${body.art}</g>
+          </g>
+        </svg>`;
+    }
+
+    // Contrails from each engine for jets at cruise height.
+    function contrails(ctx, points) {
+      const { f, id } = ctx;
+      if (f.on_ground || (f.altitude_ft ?? 0) < 26000 || !points.length) return '';
+      return points.map(([x, y]) =>
+        `<rect x="0" y="${svgNum(y - 1.5)}" width="${svgNum(Math.max(0, x))}" height="3" rx="1.5" fill="url(#${id}Trail)" class="contrail"/>`).join('');
+    }
+
+    // Logo badge on the fin (shown once the logo loads) plus the code fallback.
+    function finMark(ctx, cx, cy, r) {
+      const { id, liv, code, unflip } = ctx;
+      const n = svgNum;
+      return `<g${unflip(cx)}>
+            <g id="${id}-tail-badge" visibility="hidden">
+              <circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#ffffff" stroke="${mixHex(liv.tail, '#000000', 0.25)}" stroke-width="1.5"/>
+              <image id="${id}-tail-logo" x="${n(cx - r * .74)}" y="${n(cy - r * .74)}" width="${n(r * 1.48)}" height="${n(r * 1.48)}"
+                     preserveAspectRatio="xMidYMid meet"/>
+            </g>
+            <text id="${id}-tail-code" x="${n(cx)}" y="${n(cy + r * .3)}" text-anchor="middle" font-size="${n(r * .82)}"
+                  font-weight="800" fill="${liv.finText}" font-family="system-ui, sans-serif">${esc(code)}</text>
+          </g>`;
+    }
+
+    // Engine nacelle: intake at the front (right), exhaust cone at the back.
+    function nacelle(ctx, x, y, len, ht, opts = {}) {
+      const { id, liv } = ctx;
+      const n = svgNum;
+      const ring = opts.ring === false ? '' :
+        `<rect x="${n(x + len * .62)}" y="${n(y + ht * .04)}" width="${n(len * .07)}" height="${n(ht * .92)}" fill="${liv.house ? '#9aa7ba' : liv.tail}" opacity="0.9"/>`;
+      return `
+          <path d="M${n(x + len)},${n(y)} L${n(x + len * .3)},${n(y + ht * .06)} C${n(x + len * .1)},${n(y + ht * .12)} ${n(x)},${n(y + ht * .3)} ${n(x)},${n(y + ht * .5)}
+                   C${n(x)},${n(y + ht * .7)} ${n(x + len * .1)},${n(y + ht * .88)} ${n(x + len * .3)},${n(y + ht * .94)} L${n(x + len)},${n(y + ht)} Z"
+                fill="url(#${id}Eng)" stroke="#7d8aa0" stroke-width="0.8"${opts.dim ? ' opacity="0.6"' : ''}/>
+          ${opts.dim ? '' : ring}
+          <path d="M${n(x)},${n(y + ht * .32)} L${n(x - len * .1)},${n(y + ht * .5)} L${n(x)},${n(y + ht * .68)} Z" fill="#5b6778"/>
+          <ellipse cx="${n(x + len)}" cy="${n(y + ht / 2)}" rx="${n(ht * .13)}" ry="${n(ht * .5)}" fill="#e6ebf2" stroke="#7d8aa0" stroke-width="0.8"/>
+          <ellipse cx="${n(x + len + ht * .02)}" cy="${n(y + ht / 2)}" rx="${n(ht * .08)}" ry="${n(ht * .38)}" fill="#26303c"/>`;
+    }
+
+    // Propeller disc with spinner, at the front of a nacelle or the nose.
+    function propeller(cx, cy, r, spin = '#5b6778') {
+      const n = svgNum;
+      return `
+          <ellipse class="prop" cx="${n(cx + 2)}" cy="${n(cy)}" rx="${n(r * .08)}" ry="${n(r)}" fill="#c9d2df" opacity="0.35"/>
+          <path d="M${n(cx - r * .05)},${n(cy - r * .16)} Q${n(cx + r * .22)},${n(cy)} ${n(cx - r * .05)},${n(cy + r * .16)} Z" fill="${spin}"/>`;
+    }
+
+    // Fixed-wing aircraft, built from FAMILIES plus the type's flags.
+    function jetBody(ctx) {
+      const { f, id, P, liv, unflip, big } = ctx;
+      const F = FAMILIES[P.fam] || FAMILIES.narrow;
+      const fl = P.flags;
+      const n = svgNum;
+      const has = (k) => fl.has(k);
+
+      // Size: scale within the family by the type's length, gently.
+      const scale = P.len ? Math.min(1.08, Math.max(0.9, Math.sqrt(P.len / F.ref))) : 1;
+      const L = F.L * scale;
+      const h = F.h * (has('double') ? 1.22 : 1) * (has('beluga') ? 1.05 : 1);
+      const T = 320 - L / 2 + 8, N = T + L;
+      const top = 112 - h / 2, bot = top + h, hs = h / 50;
+      const wingPos = has('hi') ? 'hi' : has('lo') ? 'lo' : F.wing;
+      const ttail = has('T');
+      const isLight = P.fam === 'light' || P.fam === 'lighttwin' || P.fam === 'glider';
+      const military = P.fam === 'milprop' || P.fam === 'miljet';
+      const noseX = N - F.nose * L, coneX = T + F.cone * L, bellyX = T + F.cone * L * (military ? 1.7 : 1.25);
+      const tipY = top + h * (isLight ? .3 : military ? -.02 : .12);
+
+      // Fuselage outline.
+      const fuselage = `M${n(T)},${n(tipY)}
+        C${n(T + L * .03)},${n(top - 1)} ${n(T + F.cone * L * .55)},${n(top)} ${n(coneX)},${n(top)}
+        L${n(noseX)},${n(top)}
+        C${n(noseX + F.nose * L * .55)},${n(top)} ${n(N - 2)},${n(top + h * .3)} ${n(N)},${n(top + h * .6)}
+        C${n(N - 1)},${n(top + h * .88)} ${n(N - F.nose * L * .4)},${n(bot)} ${n(noseX + F.nose * L * .05)},${n(bot)}
+        L${n(bellyX)},${n(bot)}
+        C${n(bellyX - F.cone * L * .55)},${n(bot)} ${n(T + L * .03)},${n(tipY + h * .3)} ${n(T)},${n(tipY + h * .16)} Z`;
+
+      // Upper deck: 747 hump, A380 is already tall, Beluga's bulge.
+      let deck = '';
+      if (has('hump')) {
+        deck = `<path d="M${n(N - L * .46)},${n(top + 1)} C${n(N - L * .34)},${n(top - h * .3)} ${n(N - L * .14)},${n(top - h * .34)} ${n(N - L * .045)},${n(top + h * .32)} Z"
+                      fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="0.8"/>`;
+      } else if (has('beluga')) {
+        deck = `<path d="M${n(coneX - L * .04)},${n(top + 2)} C${n(coneX + L * .05)},${n(top - h * .75)} ${n(N - L * .25)},${n(top - h * .9)} ${n(N - L * .09)},${n(top + h * .1)} Z"
+                      fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="0.8"/>`;
+      }
+
+      // Fin, stabiliser and where the logo sits.
+      const fh = Math.min(h * F.fin * (ttail ? 1.05 : 1), top - 6);
+      const finTop = top - fh;
+      const bf = T + L * (isLight ? .3 : .21), br = T + L * .012;
+      const tr = T - L * (ttail ? .005 : .02), tf = tr + L * (ttail ? .1 : .075);
+      const fin = `M${n(bf)},${n(top + 2)} C${n(bf - (bf - tf) * .35)},${n(top - fh * .25)} ${n(tf + L * .01)},${n(finTop + fh * .2)} ${n(tf)},${n(finTop)}
+        L${n(tr)},${n(finTop)} L${n(br)},${n(tipY + 2)} Z`;
+      const dorsal = has('dorsal')
+        ? `<path d="M${n(bf + L * .08)},${n(top + 1)} Q${n(bf + L * .01)},${n(top - 1)} ${n(bf - L * .02)},${n(top - fh * .2)} L${n(bf - L * .06)},${n(top - fh * .12)} L${n(bf - L * .06)},${n(top + 2)} Z"
+                 fill="url(#${id}Fin)"/>` : '';
+      const stab = ttail
+        ? `<path d="M${n(tf + L * .02)},${n(finTop + 2)} L${n(tr - L * .07)},${n(finTop - 3)} L${n(tr - L * .055)},${n(finTop + 4)} L${n(tf + L * .025)},${n(finTop + 6)} Z"
+                 fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`
+        : `<path d="M${n(T + L * .17)},${n(tipY + h * .22)} C${n(T + L * .1)},${n(tipY + h * .12)} ${n(T + L * .01)},${n(tipY + h * .02)} ${n(T - L * .045)},${n(tipY - h * .02)}
+                   L${n(T - L * .035)},${n(tipY + h * .1)} C${n(T + L * .04)},${n(tipY + h * .2)} ${n(T + L * .12)},${n(tipY + h * .3)} ${n(T + L * .175)},${n(tipY + h * .32)} Z"
+                 fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`;
+      const mark = isLight ? '' : finMark(ctx, (tf + tr) / 2 + L * .015, finTop + fh * .4, Math.max(9, Math.min(fh * .27, L * .045)));
+
+      // Windows: a patterned row (none on freighters), cockpit, doors.
+      const winPitch = F.win * hs;
+      let windows = '';
+      let patterns = '';
+      if (F.win && !liv.cargo) {
+        const wy = top + h * (has('double') ? .17 : .36), wh = h * (has('double') ? .12 : .17), ww = winPitch * (P.fam === 'bizjet' ? .62 : .5);
+        const x0 = T + L * (P.fam === 'bizjet' ? .3 : .22), x1 = N - L * (P.fam === 'bizjet' ? .2 : .17);
+        patterns += `<pattern id="${id}Win" x="${n(x0)}" y="${n(wy)}" width="${n(winPitch)}" height="${n(wh)}" patternUnits="userSpaceOnUse">
+              <rect x="${n((winPitch - ww) / 2)}" y="0" width="${n(ww)}" height="${n(wh)}" rx="${n(ww * .45)}" fill="#1b2a3e"/>
+              <rect x="${n((winPitch - ww) / 2 + ww * .2)}" y="${n(wh * .12)}" width="${n(ww * .25)}" height="${n(wh * .3)}" rx="${n(ww * .12)}" fill="#ffffff" opacity="0.35"/>
+            </pattern>`;
+        windows = `<rect x="${n(x0)}" y="${n(wy)}" width="${n(x1 - x0)}" height="${n(wh)}" fill="url(#${id}Win)"/>`;
+        if (has('double')) {
+          const wy2 = top + h * .58;
+          patterns += `<pattern id="${id}Win2" x="${n(x0)}" y="${n(wy2)}" width="${n(winPitch)}" height="${n(wh)}" patternUnits="userSpaceOnUse">
+              <rect x="${n((winPitch - ww) / 2)}" y="0" width="${n(ww)}" height="${n(wh)}" rx="${n(ww * .45)}" fill="#1b2a3e"/>
+            </pattern>`;
+          windows += `<rect x="${n(x0 + L * .02)}" y="${n(wy2)}" width="${n(x1 - x0 - L * .02)}" height="${n(wh)}" fill="url(#${id}Win2)"/>`;
+        }
+        if (has('hump')) {
+          windows += `<rect x="${n(N - L * .34)}" y="${n(top - h * .16)}" width="${n(L * .2)}" height="${n(wh * .8)}" fill="url(#${id}Win)"/>`;
+        }
+      }
+      if (isLight && P.fam !== 'glider') {
+        // Big cabin windows on light aircraft.
+        windows = `<path d="M${n(noseX + L * .03)},${n(top + h * .5)} L${n(noseX - L * .06)},${n(top + h * .1)} L${n(noseX - L * .09)},${n(top + h * .1)} L${n(noseX - L * .09)},${n(top + h * .5)} Z" fill="#1b2a3e"/>
+                   <path d="M${n(noseX - L * .11)},${n(top + h * .1)} L${n(noseX - L * .25)},${n(top + h * .12)} L${n(noseX - L * .25)},${n(top + h * .5)} L${n(noseX - L * .11)},${n(top + h * .5)} Z" fill="#1b2a3e"/>
+                   <path d="M${n(noseX - L * .27)},${n(top + h * .13)} L${n(noseX - L * .35)},${n(top + h * .2)} L${n(noseX - L * .35)},${n(top + h * .46)} L${n(noseX - L * .27)},${n(top + h * .48)} Z" fill="#1b2a3e"/>
+                   <path d="M${n(noseX - L * .07)},${n(top + h * .16)} L${n(noseX - L * .04)},${n(top + h * .32)}" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.2"/>`;
+      }
+      if (P.fam === 'glider') {
+        windows = `<path d="M${n(N - L * .05)},${n(top + h * .1)} C${n(N - L * .12)},${n(top - h * .45)} ${n(N - L * .3)},${n(top - h * .3)} ${n(N - L * .34)},${n(top + h * .15)} Z" fill="#1b2a3e" opacity="0.85"/>`;
+      }
+      const cockpit = isLight || P.fam === 'glider' ? '' : has('hump') ? `
+          <path d="M${n(N - L * .1)},${n(top - h * .06)} C${n(N - L * .075)},${n(top - h * .07)} ${n(N - L * .06)},${n(top - h * .02)} ${n(N - L * .052)},${n(top + h * .06)}
+                   L${n(N - L * .1)},${n(top + h * .04)} Z" fill="#1b2a3e"/>` : `
+          <path d="M${n(N - F.nose * L * .66)},${n(top + h * .2)} C${n(N - F.nose * L * .4)},${n(top + h * .18)} ${n(N - F.nose * L * .22)},${n(top + h * .24)} ${n(N - F.nose * L * .1)},${n(top + h * .36)}
+                   L${n(N - F.nose * L * .64)},${n(top + h * .37)} Z" fill="#1b2a3e"/>
+          <path d="M${n(N - F.nose * L * .6)},${n(top + h * .24)} L${n(N - F.nose * L * .3)},${n(top + h * .25)}" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>`;
+      const door = (x) => `<rect x="${n(x)}" y="${n(top + h * .2)}" width="${n(h * .17)}" height="${n(h * .52)}" rx="${n(h * .05)}" fill="none" stroke="#a7b3c4" stroke-width="0.9"/>`;
+      const doors = isLight || !F.win ? '' : door(N - L * .17 - h * .2) + door(T + L * .23)
+        + (P.fam === 'widetwin' || P.fam === 'quad' || P.fam === 'tri' ? door(N - L * .44) : '');
+
+      // Wing.
+      let wing = '', winglet = '';
+      const xr = N - L * (isLight ? .3 : .36), cr = L * (isLight ? .24 : .2);
+      let xt, yt, ct = L * .06;
+      const WING_ROOT_Y = top + h * .84;   // low wing: root just above the belly line
+      if (wingPos === 'lo') {
+        // The near wing sweeps back and comes down toward the viewer, as in
+        // side-profile illustrations, so it reads as a wing and not a fin.
+        const yr = WING_ROOT_Y;
+        xt = xr - L * (isLight ? .08 : .17) - (has('raked') ? L * .03 : 0);
+        yt = yr + h * (isLight ? .3 : .42);
+        const fairings = isLight ? '' : [.3, .55, .78].map((t) => {
+          const fx = (xr - cr) + ((xt - ct) - (xr - cr)) * t, fy = (yr + h * .05) + ((yt + h * .03) - (yr + h * .05)) * t;
+          return `<path d="M${n(fx + L * .012)},${n(fy - h * .015)} L${n(fx - L * .025)},${n(fy + h * .015)} L${n(fx - L * .02)},${n(fy + h * .03)} Z" fill="#8794a8"/>`;
+        }).join('');
+        wing = `<path d="M${n(xr + L * .06)},${n(bot - h * .02)} C${n(xr)},${n(bot + h * .1)} ${n(xr - cr * 1.1)},${n(bot + h * .1)} ${n(xr - cr * 1.2)},${n(bot - h * .02)} Z" fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="0.8"/>
+          <path d="M${n(xr)},${n(yr)} L${n(xt)},${n(yt)} L${n(xt - ct)},${n(yt + h * .03)} L${n(xr - cr)},${n(yr + h * .05)} Z"
+                fill="url(#${id}WingLo)" stroke="#6b7787" stroke-width="0.8" stroke-linejoin="round"/>
+          <path d="M${n(xr)},${n(yr + 1)} L${n(xt)},${n(yt + 1)}" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.4"/>
+          ${fairings}`;
+      } else {
+        const wt = h * (isLight ? .2 : .12);
+        xt = xr - cr * .55; yt = top - wt * .7;
+        wing = `<path d="M${n(xr + L * .02)},${n(top + 2)} C${n(xr)},${n(top - wt)} ${n(xr - cr * .5)},${n(top - wt * 1.15)} ${n(xr - cr - L * .01)},${n(top - wt * .25)}
+                   C${n(xr - cr)},${n(top + 2)} ${n(xr - cr * .4)},${n(top + 3)} ${n(xr + L * .02)},${n(top + 2)} Z"
+                      fill="url(#${id}Wing)" stroke="#7d8aa0" stroke-width="0.8"/>`;
+        if (isLight && P.fam !== 'glider') {
+          // Wing strut.
+          wing += `<path d="M${n(xr - cr * .55)},${n(top - wt * .2)} L${n(xr - cr * .1)},${n(top + h * .62)}" stroke="#8794a8" stroke-width="${n(2.2 * hs)}"/>`;
+        }
+      }
+      // Wingtip devices, painted in the tail colour.
+      const wlFill = `url(#${id}Fin)`;
+      const tipX = xt - ct * .5;
+      if (wingPos === 'lo' && !isLight) {
+        if (has('blended') || has('sharklet')) {
+          winglet = `<path d="M${n(tipX + ct * .55)},${n(yt - h * .01)} C${n(tipX + ct * .3)},${n(yt - h * .12)} ${n(tipX)},${n(yt - h * .26)} ${n(tipX - ct * .2)},${n(yt - h * (has('sharklet') ? .36 : .32))}
+                       L${n(tipX - ct * .65)},${n(yt - h * .3)} C${n(tipX - ct * .5)},${n(yt - h * .18)} ${n(tipX - ct * .45)},${n(yt - h * .06)} ${n(tipX - ct * .5)},${n(yt + h * .01)} Z" fill="${wlFill}" stroke="#7d8aa0" stroke-width="0.6"/>`;
+        } else if (has('split')) {
+          winglet = `<path d="M${n(tipX + ct * .5)},${n(yt)} L${n(tipX - ct * .15)},${n(yt - h * .34)} L${n(tipX - ct * .6)},${n(yt - h * .31)} L${n(tipX - ct * .45)},${n(yt)} Z" fill="${wlFill}" stroke="#7d8aa0" stroke-width="0.6"/>
+                     <path d="M${n(tipX + ct * .3)},${n(yt + h * .01)} L${n(tipX - ct * .05)},${n(yt + h * .14)} L${n(tipX - ct * .4)},${n(yt + h * .13)} L${n(tipX - ct * .3)},${n(yt + h * .01)} Z" fill="${wlFill}" stroke="#7d8aa0" stroke-width="0.6"/>`;
+        } else if (has('fence')) {
+          winglet = `<path d="M${n(tipX + ct * .3)},${n(yt - h * .1)} L${n(tipX - ct * .3)},${n(yt - h * .12)} L${n(tipX - ct * .35)},${n(yt + h * .09)} L${n(tipX + ct * .25)},${n(yt + h * .06)} Z" fill="${wlFill}" stroke="#7d8aa0" stroke-width="0.6"/>`;
+        }
+      }
+
+      // Engines; remember where the exhausts are for contrails.
+      const es = F.es * hs * 50 / F.h;
+      const exhausts = [];
+      let engines = '', rearEngines = '', behind = '';
+      const pylon = (x, y1, y2, w) => `<path d="M${n(x)},${n(y1)} L${n(x + w)},${n(y1)} L${n(x + w * .7)},${n(y2)} L${n(x - w * .2)},${n(y2)} Z" fill="#a7b3c4"/>`;
+      const wingPod = (t, dim = false) => {
+        const len = 74 * es, ht = 27 * es;
+        const yr = WING_ROOT_Y;
+        const ex = xr - (xr - xt) * t, ey = yr - (yr - yt) * t;
+        const x = ex - len * .5, y = ey - ht * .35;
+        exhausts.push([x - len * .1, y + ht * .5]);
+        return pylon(ex - len * .3, ey - h * .02, y + ht * .2, len * .38) + nacelle(ctx, x, y, len, ht, { dim });
+      };
+      const propPod = (t, high) => {
+        const len = (high ? 80 : 62) * es, ht = (high ? 21 : 18) * es;
+        let x, y;
+        if (high) {
+          x = xr - cr * .75 - t * L * .13; y = top - h * .04 + t * h * .06;
+        } else {
+          const yr = WING_ROOT_Y, ex = xr - (xr - xt) * t, ey = yr - (yr - yt) * t;
+          x = ex - len * .55; y = ey - ht * .55;
+        }
+        return nacelle(ctx, x, y, len, ht, { ring: false }) + propeller(x + len, y + ht / 2, 44 * es);
+      };
+      // Pods slung under a high wing (BAe 146, An-148, C-17, Il-76, An-124, An-225).
+      const hiPod = (t, dim) => {
+        const len = 70 * es, ht = 26 * es, x = xr - cr * .35 - len * .5 - t * L * .13, y = top + h * .02 + t * h * .1;
+        exhausts.push([x, y + ht / 2]);
+        return pylon(x + len * .5, top - h * .02, y + 4, len * .25) + nacelle(ctx, x, y, len, ht, { dim });
+      };
+      const engMode = has('tri3') ? 'rear' : F.eng;
+      if ((engMode === 'wing' || engMode === 'wing4') && wingPos === 'hi') {
+        behind = has('e4') ? hiPod(.55, true) : '';
+        engines = hiPod(0);
+      } else if (engMode === 'wing') {
+        if (has('e4')) behind = wingPod(.62, true);
+        engines = wingPod(has('e4') ? .3 : .3);
+      } else if (engMode === 'wing4') {
+        behind = wingPod(.62);
+        engines = wingPod(.26);
+      } else if (engMode === 'rear') {
+        if (!has('owe')) {
+          const len = 82 * es, ht = 26 * es, x = T + L * .13, y = top - ht * .25;
+          rearEngines = `<path d="M${n(x + len * .45)},${n(top + 2)} L${n(x + len * .75)},${n(top + 2)} L${n(x + len * .7)},${n(y + ht * .5)} L${n(x + len * .5)},${n(y + ht * .5)} Z" fill="#a7b3c4"/>`
+            + nacelle(ctx, x, y, len, ht);
+          exhausts.push([x, y + ht / 2]);
+        } else {
+          const len = 62 * es, ht = 22 * es, x = xr - cr * 1.05, y = top - ht * .3;
+          engines = pylon(x + len * .35, WING_ROOT_Y - h * .04, y + ht * .8, len * .22) + nacelle(ctx, x, y, len, ht);
+          exhausts.push([x, y + ht / 2]);
+        }
+      } else if (F.eng === 'prop') {
+        engines = propPod(.25, wingPos === 'hi');
+      } else if (F.eng === 'prop4') {
+        behind = propPod(.6, true);
+        engines = propPod(.1, true);
+      } else if (F.eng === 'jet4') {
+        behind = (has('e6') ? hiPod(1.1, true) : '') + hiPod(.55, true);
+        engines = hiPod(0);
+      } else if (F.eng === 'nose') {
+        engines = propeller(N + 1, top + h * .55, 40 * es);
+      }
+      // Tri-jets: the third engine in the fin or at the tail.
+      let tailEngine = '';
+      if (has('tailjet')) {
+        const len = 70 * es, ht = 26 * es, x = T + L * .02, y = top - ht * .72;
+        tailEngine = nacelle(ctx, x, y, len, ht);
+        exhausts.push([x, y + ht / 2]);
+      } else if (has('tri3')) {
+        tailEngine = `<path d="M${n(bf - L * .02)},${n(top + 1)} C${n(bf - L * .02)},${n(top - h * .3)} ${n(bf - L * .1)},${n(top - h * .32)} ${n(bf - L * .14)},${n(top - h * .12)} Z" fill="url(#${id}Eng)" stroke="#7d8aa0" stroke-width="0.8"/>`;
+      }
+
+      // Landing gear when down.
+      let gear = '';
+      if (P.fam !== 'glider' && (has('fixed') || gearDown(f))) {
+        const mx = xr - cr * .55, nx = N - L * (isLight ? .12 : .1);
+        const mr = h * (isLight ? .14 : .12), nr = h * (isLight ? .11 : .085);
+        const mLen = h * (isLight ? .3 : .36), nLen = h * (isLight ? .28 : .32);
+        gear = `<g stroke="#6b7787" stroke-width="${n(2.2 * hs)}">
+              <line x1="${n(mx)}" y1="${n(bot - 2)}" x2="${n(mx - 2)}" y2="${n(bot + mLen)}"/>
+              <line x1="${n(nx)}" y1="${n(bot - 2)}" x2="${n(nx)}" y2="${n(bot + nLen)}"/></g>
+            <g fill="#26303c" stroke="#5b6778" stroke-width="1">
+              ${isLight ? '' : `<circle cx="${n(mx + mr * 1.15)}" cy="${n(bot + mLen)}" r="${n(mr)}"/>`}
+              <circle cx="${n(mx - 2 - (isLight ? 0 : mr * 1.05))}" cy="${n(bot + mLen)}" r="${n(mr)}"/>
+              <circle cx="${n(nx)}" cy="${n(bot + nLen)}" r="${n(nr)}"/></g>`;
+      }
+
+      // Livery lettering along the cabin, sized to the space available.
+      const fs = 12.5 * hs * (P.fam === 'bizjet' ? .85 : has('double') ? .72 : 1);
+      let nameStart = T + L * .24;
+      let nameEnd = N - L * .2;
+      if (wingPos === 'hi') {
+        const before = (xr - cr - L * .02) - nameStart, after = (N - L * .2) - (xr + L * .04);
+        if (after > before) nameStart = xr + L * .04; else nameEnd = xr - cr - L * .02;
+      }
+      const name = isLight ? '' : fitName(f.airline_name || '', Math.floor((nameEnd - nameStart) / (fs * .62)));
+      const nameX = (nameStart + nameEnd) / 2;
+      const regFs = (isLight ? 11 : 8.5) * hs;
+      const reg = big || isLight ? (f.registration || '') : '';
+      const regX = T + L * (isLight ? .3 : .22);
+
+      // Lights: anti-collision beacons, nav light at the wingtip, tail strobe.
+      const navColour = ctx.flip ? '#ff3b30' : '#2ee66b';
+      const lights = `
+          <circle class="beacon" cx="${n(N - L * .45)}" cy="${n(top - 1)}" r="${n(3.4 * hs)}" fill="#ff3b30"/>
+          <circle class="beacon" cx="${n(T + L * .3)}" cy="${n(bot - h * .02)}" r="${n(3.4 * hs)}" fill="#ff3b30"/>
+          <circle cx="${n(xt - ct * .5)}" cy="${n(yt)}" r="${n(2.2 * hs)}" fill="${navColour}"/>
+          <circle class="strobe" cx="${n(T + 1)}" cy="${n(tipY + h * .08)}" r="${n(2.2 * hs)}" fill="#ffffff"/>`;
+
+      const defs = `${patterns}
+            <clipPath id="${id}FuseClip"><path d="${fuselage}"/></clipPath>`;
+      const art = `
+          ${ttail ? stab : ''}
+          <path d="${fin}" fill="url(#${id}Fin)" stroke="${mixHex(liv.tail, '#000000', 0.3)}" stroke-width="1"/>
+          <path d="M${n(tf)},${n(finTop + 1)} L${n(tr + L * .006)},${n(finTop + 1)}" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/>
+          ${dorsal}
+          ${mark}
+          <path d="${fuselage}" fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="1"/>
+          ${deck}
+          <g clip-path="url(#${id}FuseClip)">
+            <rect x="${n(T)}" y="${n(top)}" width="${n(L)}" height="${n(h)}" fill="url(#${id}Shine)"/>
+            <rect x="${n(T)}" y="${n(top + h * .62)}" width="${n(L)}" height="${n(h * .07)}" fill="${liv.accent}"/>
+            ${isLight ? `<rect x="${n(T)}" y="${n(top + h * .56)}" width="${n(L)}" height="${n(h * .12)}" fill="${liv.tail}"/>` : ''}
+          </g>
+          ${windows}
+          ${cockpit}
+          ${doors}
+          ${ttail ? '' : stab}
+          ${tailEngine}
+          <text x="${n(nameX)}" y="${n(top + h * (has('double') ? .5 : .3))}" text-anchor="middle"${unflip(nameX)}
+                font-size="${n(fs)}" font-weight="800" letter-spacing="0.6" fill="${liv.text}" font-family="system-ui, sans-serif">${esc(name)}</text>
+          <text x="${n(regX)}" y="${n(isLight ? top + h * .48 : bot - h * .1)}" text-anchor="middle"${unflip(regX)}
+                font-size="${n(regFs)}" font-weight="${isLight ? 800 : 600}" fill="${isLight ? '#1b2a3e' : '#5b6778'}" font-family="system-ui, sans-serif">${esc(reg)}</text>
+          ${rearEngines}
+          ${gear}
+          ${wing}
+          ${winglet}
+          ${behind}
+          ${engines}
+          ${lights}`;
+      return { defs, art, trail: contrails(ctx, exhausts) };
+    }
+
+    // Helicopters: cabin, tail boom, rotors, skids; logo on the cabin side.
+    // heli2 is a tandem-rotor (Chinook).
+    function heliBody(ctx) {
+      const { id, P, liv } = ctx;
+      if (P.fam === 'heli2') return chinookBody(ctx);
+      const art = `
+          <path d="M330,96 L112,104 L112,114 L330,130 Z" fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="1"/>
+          <path d="M330,112 L112,110 L112,114 L330,130 Z" fill="${liv.tail}" opacity="0.85"/>
+          <path d="M128,104 L98,56 L120,56 L148,103 Z" fill="url(#${id}Fin)" stroke="${mixHex(liv.tail, '#000000', 0.3)}" stroke-width="1"/>
+          <ellipse class="prop" cx="108" cy="72" rx="4" ry="28" fill="#c9d2df" opacity="0.35"/>
+          <path d="M156,112 L132,124 L146,124 L170,113 Z" fill="url(#${id}Wing)"/>
+          <path d="M296,92 C324,62 420,54 472,64 C516,72 540,100 536,124 C532,146 504,152 462,152 L330,152 C298,152 286,122 296,92 Z"
+                fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="1"/>
+          <path d="M296,128 C296,142 312,152 330,152 L462,152 C500,152 528,146 534,132 Z" fill="${liv.tail}"/>
+          <path d="M296,124 L534,124" stroke="${liv.accent}" stroke-width="3"/>
+          <path d="M472,68 C504,76 526,96 530,118 L480,118 Z" fill="#1b2a3e"/>
+          <path d="M478,74 L500,82" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5"/>
+          <rect x="420" y="78" width="42" height="34" rx="7" fill="#1b2a3e"/>
+          ${finMark(ctx, 365, 100, 20)}
+          <rect x="392" y="44" width="10" height="20" fill="#8794a8"/>
+          <path d="M356,64 C378,50 420,50 444,64 Z" fill="url(#${id}Wing)"/>
+          <rect class="rotor" x="150" y="40" width="500" height="5" rx="2.5" fill="#6b7787" opacity="0.75"/>
+          <circle class="beacon" cx="400" cy="47" r="3" fill="#ff3b30"/>
+          <circle class="beacon" cx="400" cy="154" r="3" fill="#ff3b30"/>
+          <g stroke="#5b6778" stroke-width="3" fill="none">
+            <path d="M350,152 L340,174 M480,152 L490,174"/>
+            <path d="M300,176 L540,176 C552,176 556,170 558,164"/>
+          </g>`;
+      return { art };
+    }
+
+    function chinookBody(ctx) {
+      const { id, liv } = ctx;
+      const art = `
+          <path d="M96,96 C100,82 120,76 150,76 L520,76 C556,76 580,96 584,118 C586,138 566,150 540,150 L120,150 C100,150 92,128 96,96 Z"
+                fill="url(#${id}Body)" stroke="#a7b3c4" stroke-width="1"/>
+          <path d="M92,128 L586,128" stroke="${liv.accent}" stroke-width="3"/>
+          <path d="M96,120 L60,64 L120,64 L150,78 Z" fill="url(#${id}Fin)" stroke="#a7b3c4" stroke-width="1"/>
+          <path d="M540,84 C566,90 578,104 580,118 L540,118 Z" fill="#1b2a3e"/>
+          <g fill="#1b2a3e">${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${200 + i * 48}" y="92" width="20" height="18" rx="4"/>`).join('')}</g>
+          ${finMark(ctx, 160, 104, 18)}
+          <rect x="84" y="50" width="12" height="16" fill="#8794a8"/><rect x="516" y="58" width="12" height="20" fill="#8794a8"/>
+          <rect class="rotor" x="-130" y="44" width="440" height="5" rx="2.5" fill="#6b7787" opacity="0.75"/>
+          <rect class="rotor" x="300" y="52" width="440" height="5" rx="2.5" fill="#6b7787" opacity="0.75"/>
+          <circle class="beacon" cx="320" cy="75" r="3" fill="#ff3b30"/>
+          <g fill="#26303c"><circle cx="170" cy="160" r="10"/><circle cx="470" cy="160" r="10"/><circle cx="500" cy="160" r="10"/></g>`;
+      return { art };
+    }
+
+    // Fighters: grey, no airline livery.
+    function fighterBody(ctx) {
+      const { f, unflip } = ctx;
+      const art = `
+          <path d="M130,112 L150,98 L360,92 C430,90 520,96 600,110 C520,118 430,124 360,124 L150,124 Z" fill="#8d99a6" stroke="#5d6875" stroke-width="1"/>
+          <path d="M370,93 C398,70 452,70 488,97 Z" fill="#2b3f57" stroke="#5d6875" stroke-width="1"/>
+          <path d="M392,84 C410,76 436,75 452,80" stroke="#ffffff" stroke-opacity="0.45" stroke-width="2" fill="none"/>
+          <path d="M560,104 C580,106 592,108 600,110 C592,112 580,114 560,116 Z" fill="#5d6875"/>
+          <path d="M330,124 L420,124 L432,134 L340,134 Z" fill="#4b5561"/>
+          <path d="M150,98 L112,40 L152,40 L230,96 Z" fill="#7b8794" stroke="#5d6875" stroke-width="1"/>
+          <path d="M210,118 L300,126 L420,120 L340,114 Z" fill="#6b7787"/>
+          <path d="M330,120 L380,138 L420,124 Z" fill="#5d6875"/>
+          <path d="M130,104 L110,112 L130,120 Z" fill="#3b4450"/>
+          <text x="300" y="112" text-anchor="middle"${unflip(300)} font-size="10" fill="#3b4450" font-family="system-ui, sans-serif">${esc(f.registration || '')}</text>
+          <circle class="strobe" cx="114" cy="42" r="2.5" fill="#ffffff"/>`;
+      return { art };
+    }
+
     // Probe the Kiwi.com logo with a plain Image (SVG <image> error events are
-    // unreliable) and only swap it onto the fin once it has actually loaded.
+    // unreliable) and only show it on the fin once it has actually loaded.
     function loadTailLogo(f, id) {
       if (!f.airline_iata) return;
-      const url = logoUrl(f.airline_iata);
+      const url = logoUrl(f.airline_iata, 128);
       const img = new Image();
       img.onload = () => {
         const logo = document.getElementById(`${id}-tail-logo`);
         // Skip if the drawing was replaced by another aircraft meanwhile.
         if (!logo || logo.ownerSVGElement.dataset.icao !== f.icao24) return;
         logo.setAttribute('href', url);
-        logo.setAttribute('visibility', 'visible');
-        document.getElementById(`${id}-tail-code`).setAttribute('visibility', 'hidden');
+        document.getElementById(`${id}-tail-badge`)?.setAttribute('visibility', 'visible');
+        document.getElementById(`${id}-tail-code`)?.setAttribute('visibility', 'hidden');
       };
       img.src = url;
     }
@@ -3813,6 +4266,7 @@
     function setLocation(lat, lon) {
       geoRequest++;   // any pending geolocation answer is now out of date
       userLocation = { lat, lon };
+      updateSky();
       if (saveLocation) writeSavedLocation(userLocation);
       hideLocPrompt();
       if (!polling && !DEMO) restoreSavedView();
@@ -3940,6 +4394,36 @@
       if (map) map.invalidateSize();
     }).observe(document.querySelector('header'));
 
+    // Sun elevation in degrees at a place and time (low-precision solar
+    // position, good to about a degree; enough to pick a sky colour).
+    function sunElevation(lat, lon, date = new Date()) {
+      const rad = Math.PI / 180;
+      const d = date.getTime() / 86400000 - 10957.5;            // days since 2000-01-01 12:00 UTC
+      const g = (357.529 + 0.98560028 * d) * rad;                // mean anomaly
+      const q = 280.459 + 0.98564736 * d;                        // mean longitude
+      const ecl = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad;
+      const obl = (23.439 - 0.00000036 * d) * rad;
+      const ra = Math.atan2(Math.cos(obl) * Math.sin(ecl), Math.cos(ecl));
+      const dec = Math.asin(Math.sin(obl) * Math.sin(ecl));
+      const gmst = ((18.697374558 + 24.06570982441908 * d) % 24 + 24) % 24;
+      const ha = (gmst * 15 + lon) * rad - ra;
+      return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+    }
+
+    function skyPhase(elev) {
+      if (elev > 8) return 'day';
+      if (elev > -4) return 'golden';
+      if (elev > -12) return 'twilight';
+      return 'night';
+    }
+
+    // Repaint the overhead alert and wall backgrounds for the sun at the
+    // user's location. Computed in the browser; nothing is sent anywhere.
+    function updateSky() {
+      if (!userLocation) return;
+      document.body.dataset.sky = skyPhase(sunElevation(userLocation.lat, userLocation.lon));
+    }
+
     let polling = false;
     function beginPolling() {
       if (polling) return;
@@ -3948,6 +4432,7 @@
       loadFlights();
       setInterval(loadFlights, POLL_MS);
       setInterval(checkStaleness, 30_000);
+      setInterval(updateSky, 60_000);
     }
 
     start();

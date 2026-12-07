@@ -40,7 +40,7 @@ The screenshots use the replay demo's sample callsigns and routes.
 - **Three views** — a responsive flight-card grid, a sortable table, or a live Leaflet/OpenStreetMap map with rotated plane icons; click anywhere on the map to move your location.
 - **Full aircraft names** — Airbus A321neo rather than `A21N`, for about 250 common types. Hover over a name on a card, popup or table row to see its code. Other types show the code.
 - **Livelier map** — a dark basemap by default (switch back to the standard map from the layer button; your choice is remembered), planes that glide smoothly between updates instead of jumping, a short trail behind each plane, and popups that stay open across refreshes.
-- **Vector aircraft art** — the overhead alert, flight banner and wall mode draw the aircraft with the **airline logo on its tail**, the airline name along the fuselage, and the nose pointing the way it is flying. The shape follows the aircraft type: jumbos (747/A380), wide-bodies, narrow-bodies, rear-engine regional jets, business jets, turboprops, light aircraft and helicopters.
+- **Vector aircraft art** — the overhead alert, flight banner and wall mode draw each plane for its actual type (about 250 types): the right engines, T-tails, winglets, the 747 hump and A380 double deck, plus turboprops, light aircraft, helicopters and military types. About 70 airlines get their own fin colour and cheatline with the **airline logo on the tail**. Planes are lit and shaded, with blinking beacons, gear down on approach and contrails at cruise height, against a sky that follows the sun at your location (day, golden hour, twilight, night). The map uses a top-down silhouette per aircraft family.
 - **Origin → destination routes** — full airport names + country flags, plus great-circle route arcs on the map. If a plane is far from the line between the listed airports, the route is marked **Route unverified**, with no progress, ETA or map line.
 - **Flight progress + ETA** — progress bar with km flown / remaining and a rough "lands in ~1h 23m" estimate (computed locally). There is no estimate when the plane is still slow with over 300 km to go, since its speed says little about arrival.
 - **Aircraft photos & details** — photo, registration, manufacturer and owner from adsbdb.com.
@@ -435,5 +435,7 @@ Apache License 2.0 — see [LICENSE](LICENSE).
 ## Credits
 
 Built by [Dilshan Wijesooriya](https://dilshanwijesooriya.me/) ([GitHub](https://github.com/dilshanonline)) — inspired by [TheFlightWall](https://github.com/AxisNimble/TheFlightWall_OSS).
+
+The aircraft drawings are original to this project. Some airline colours come from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). Airline names, logos and colours belong to their owners and are shown only to identify the carrier.
 
 ![OpenFlightWall Medium article cover, dashboard preview](docs/screenshots/article-cover-2.png)

@@ -3171,7 +3171,26 @@
       if (stale !== was && document.body.classList.contains('wall-mode')) renderWall();
     }
 
+    // One request at a time. A call made while one is running is dropped if it
+    // asks for the same thing (e.g. the poll timer and a tab becoming visible
+    // at once), and re-run afterwards if the location or radius changed.
+    let loadInFlight = null;
+    let loadInFlightKey = '';
+    let reloadQueued = false;
+    const queryKey = () => (userLocation ? `${userLocation.lat},${userLocation.lon},${radiusKm}` : '');
+
     async function loadFlights() {
+      if (loadInFlight) {
+        if (queryKey() !== loadInFlightKey) reloadQueued = true;
+        return;
+      }
+      loadInFlightKey = queryKey();
+      loadInFlight = fetchAndShowFlights();
+      try { await loadInFlight; } finally { loadInFlight = null; }
+      if (reloadQueued) { reloadQueued = false; loadFlights(); }
+    }
+
+    async function fetchAndShowFlights() {
       if (!userLocation) return;   // nothing to query without a location
       if (!DEMO && document.hidden && !pollWhileHidden()) return;
       lastPollAt = Date.now();
@@ -3635,6 +3654,7 @@
 
     // Request the browser's geolocation. On success, use it. On failure,
     // show the manual-entry prompt (and the map click still works).
+    let geoRequest = 0;   // id of the newest geolocation request
     function requestLocation() {
       const blocked = locationBlockReason();
       if (blocked) {
@@ -3646,9 +3666,14 @@
       // spent on the permission prompt, so an ignored prompt would otherwise
       // leave the page waiting with no way forward.
       showLocPrompt('Waiting for location permission… or search for a place below.', false);
+      // The search is usable while this request is pending, so its answer may
+      // arrive after the user has already picked a place. setLocation() bumps
+      // geoRequest, and a superseded answer is ignored.
+      const req = ++geoRequest;
       navigator.geolocation.getCurrentPosition(
-        (pos) => setLocation(pos.coords.latitude, pos.coords.longitude),
+        (pos) => { if (req === geoRequest) setLocation(pos.coords.latitude, pos.coords.longitude); },
         (err) => {
+          if (req !== geoRequest) return;
           const reason = {
             1: 'Location permission denied — allow it in the site settings.',
             2: 'Location unavailable (check OS location services).',
@@ -3673,6 +3698,7 @@
 
     // Apply a location from any source (GPS, manual, or map click).
     function setLocation(lat, lon) {
+      geoRequest++;   // any pending geolocation answer is now out of date
       userLocation = { lat, lon };
       if (saveLocation) writeSavedLocation(userLocation);
       hideLocPrompt();

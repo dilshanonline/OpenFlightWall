@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
 ### Added
 - **Redrawn aircraft.** Every plane in the overhead alert, the flight banner and wall mode is now drawn for its actual type, for about 250 types. That means the right engines (two, three or four, under the wing, on the tail or on the rear fuselage), T-tails, winglets and sharklets, the 747's hump, the A380's double deck and the Beluga's bulge. Turboprops, light aircraft, helicopters, military transports and fighters each get their own shapes. Planes are lit and shaded, with blinking beacons, landing gear down on approach, the nose up when climbing, contrails at cruise height, and windows left off on freighters.
 - **Airline colours.** About 70 airlines get their own fin colour and cheatline, with a sharper logo in a badge on the tail. Sub-brands such as BA Shuttle, Lufthansa CityLine and KLM Cityhopper use their parent's colours. Others get a neutral house livery.

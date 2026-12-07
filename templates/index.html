@@ -3016,7 +3016,8 @@
       if (f.on_ground) return true;
       const alt = f.altitude_ft;
       if (alt == null) return false;
-      return alt < 1000 || (alt < 2500 && (f.vertical_rate ?? 0) < -1.5);
+      // Airliners usually drop the gear on final, around 1,500–1,800 ft.
+      return alt < 1000 || (alt < 1800 && (f.vertical_rate ?? 0) < -1.5);
     }
 
     // Nose up when climbing, gently down when descending (degrees, SVG sense).

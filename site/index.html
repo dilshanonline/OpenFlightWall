@@ -173,8 +173,8 @@
           <a class="btn" href="#quickstart">Run it yourself</a>
         </div>
         <a class="small-link" href="#story">Read how it started →</a>
-        <img class="hero-shot" src="screenshots/wall-mode.png" width="1920" height="1200"
-             alt="OpenFlightWall wall mode: a large clock, a British Airways A320 drawn with its logo on the tail, a sample route from Zurich to London and live stats">
+        <img class="hero-shot" src="screenshots/wall-mode.png" width="1389" height="868"
+             alt="OpenFlightWall wall mode at dusk: a large clock, a sample A320neo on approach to London drawn in its airline's colours with the logo on the tail, its route and live stats">
       </div>
     </div>
 
@@ -191,26 +191,28 @@
           <div class="feature-text">
             <h3>"Overhead now" alerts</h3>
             <p>
-              When a plane passes within about 3 km, a full-screen alert shows it with the airline logo on the
-              tail, the route with cities and flags, how far along the flight is, and live altitude, speed and
+              When a plane passes within about 3 km, a full-screen alert shows it drawn for its actual type, in its
+              airline's colours with the logo on the tail, against a sky that follows the sun where you are. You
+              also get the route with cities and flags, how far along the flight is, and live altitude, speed and
               heading. It closes itself after a minute, or stays open if you prefer.
             </p>
             <ul>
-              <li>Emergency squawks and your own watchlist trigger their own alert</li>
+              <li>About 250 aircraft types drawn with the right engines, tails and winglets, from the A380 to a Cessna, plus helicopters</li>
+              <li>Gear down on approach, nose up on the climb, contrails at cruise height, beacons blinking</li>
+              <li>Emergency squawks, your own watchlist and planes circling overhead trigger their own alert</li>
               <li>Optional browser notifications and a sound ping for new flights</li>
-              <li>Plane art matches the type: jumbos, wide-bodies, regional jets, turboprops, helicopters…</li>
             </ul>
           </div>
-          <img src="screenshots/overhead-alert.png" width="1920" height="1200" loading="lazy"
-               alt="Full-screen overhead alert for a British Airways A320 with a sample route, progress bar and stat tiles">
+          <img src="screenshots/overhead-alert.png" width="1389" height="868" loading="lazy"
+               alt="Full-screen overhead alert under a golden-hour sky: a British Airways A320 on approach with the BA logo on its tail, a sample route, progress bar and stat tiles">
         </div>
 
         <div class="feature flip">
           <div class="feature-text">
             <h3>A live map that moves</h3>
             <p>
-              A dark map with every plane rotated to its heading, gliding smoothly between updates and trailing
-              its recent path. Click a plane for its photo, details, great-circle route and an altitude chart;
+              A dark map where every plane has a silhouette for its type, from airliners and jumbos to props and
+              helicopters, turned to its heading, gliding smoothly between updates and trailing its recent path. Click a plane for its photo, details, great-circle route and an altitude chart;
               click the map to move your location.
             </p>
             <ul>
@@ -218,8 +220,8 @@
               <li>Optional callsign labels, and a button to keep one plane centred</li>
             </ul>
           </div>
-          <img src="screenshots/map-view.png" width="1920" height="1200" loading="lazy"
-               alt="Dark map of London with altitude-coloured planes, callsign labels, trails, a legend and a popup with an altitude chart">
+          <img src="screenshots/map-view.png" width="1389" height="868" loading="lazy"
+               alt="Dark map of London with type-shaped, altitude-coloured plane silhouettes, one red emergency and an altitude legend">
         </div>
 
         <div class="feature">
@@ -235,7 +237,7 @@
               <li>Aviation, metric or mixed units, and km, miles or nautical miles</li>
             </ul>
           </div>
-          <img src="screenshots/table-view.png" width="1920" height="1200" loading="lazy"
+          <img src="screenshots/table-view.png" width="1389" height="868" loading="lazy"
                alt="Table of nearby flights sorted by distance, with one flight marked as an emergency">
         </div>
 
@@ -244,14 +246,16 @@
             <h3>Wall mode for a TV or Raspberry Pi</h3>
             <p>
               Put it on a spare screen: a big clock, the nearest flights shown in turn with large aircraft art,
-              and a ticker of everything else. It keeps the screen awake while it's showing.
+              and a ticker of everything else. A plane passing overhead takes the stage without covering the clock,
+              the sky changes from day to dusk to a starry night, and the screen stays awake while it's showing.
             </p>
             <p style="margin-top:0.75rem">Open it with the 🖥 button, or point a kiosk browser at
               <code>http://localhost:5050/?wall=1</code>, e.g.
-              <code>chromium --kiosk http://localhost:5050/?wall=1</code></p>
+              <code>chromium --kiosk http://localhost:5050/?wall=1</code>. On a new screen it asks for your town
+              first. To run it on a Pi or home server for other screens, start it with <code>OFW_HOST=0.0.0.0</code>.</p>
           </div>
-          <img src="screenshots/wall-mode.png" width="1920" height="1200" loading="lazy"
-               alt="Wall mode with a large clock, featured flight and scrolling ticker">
+          <img src="screenshots/wall-mode.png" width="1389" height="868" loading="lazy"
+               alt="Wall mode at dusk with a large clock, a featured flight drawn in its airline's colours and a scrolling ticker">
         </div>
 
         <div class="feature">
@@ -267,11 +271,15 @@
         </div>
 
         <div class="grid">
-          <div class="tile"><b>🔔 Notifications &amp; sound</b><span>New flights, overhead only, or both.</span></div>
+          <div class="tile"><b>🔔 Notifications &amp; sound</b><span>New flights, overhead only, or both. Off until you turn them on.</span></div>
           <div class="tile"><b>↕ Sort your way</b><span>By distance, most overhead, altitude or airline; hide aircraft on the ground.</span></div>
-          <div class="tile"><b>📍 Location on your terms</b><span>Detected in your browser or typed in. Your own copy of the app uses it to ask OpenSky for nearby flights, and only your browser can remember it.</span></div>
+          <div class="tile"><b>📍 Location on your terms</b><span>Detected in your browser, or search for your town. Your own copy of the app uses it to ask OpenSky for nearby flights, and only your browser can remember it.</span></div>
           <div class="tile"><b>✈ Full aircraft names</b><span>Airbus A321neo rather than A21N, for about 250 common types.</span></div>
           <div class="tile"><b>✨ Update alerts</b><span>A small notice when a new release is out, with what's new.</span></div>
+          <div class="tile"><b>⟲ Circling alerts</b><span>A badge and an alert when a plane goes round overhead: that helicopter, explained.</span></div>
+          <div class="tile"><b>⏱ Credits as time left</b><span>See how long OpenSky's free allowance lasts at your refresh rate, and an honest banner if data goes stale.</span></div>
+          <div class="tile"><b>💾 Remembers your choices</b><span>Sound, notifications, sort and view stay the way you left them.</span></div>
+          <div class="tile"><b>🌅 A sky that follows the sun</b><span>Day, golden hour, twilight and stars behind the plane, worked out in your browser.</span></div>
           <div class="tile"><b>🐳 Docker image</b><span>Multi-arch (amd64 + arm64), so a Raspberry Pi works out of the box.</span></div>
           <div class="tile"><b>🛫 Flight phase &amp; squawk</b><span>Climbing, cruising or on approach, plus transponder codes at a glance.</span></div>
           <div class="tile"><b>⌨ Keyboard shortcuts</b><span>Search, switch views, toggle labels and keep a plane centred from the keyboard.</span></div>
@@ -315,6 +323,9 @@
               <tr><td>airport-data.com</td><td>Aircraft photos, linked from adsbdb.com</td></tr>
               <tr><td>Kiwi.com</td><td>Airline logos</td></tr>
               <tr><td>OpenStreetMap</td><td>Map tiles</td></tr>
+              <tr><td>unpkg</td><td>The Leaflet map library</td></tr>
+              <tr><td>Open-Meteo</td><td>Place search, only when you search (GeoNames data)</td></tr>
+              <tr><td>GitHub</td><td>New-version check (can be turned off)</td></tr>
             </tbody>
           </table>
         </div>
@@ -361,8 +372,8 @@ pip install flask requests python-dotenv
 python app.py</pre>
         </div>
         <p class="then">
-          Then open <a href="http://localhost:5050">http://localhost:5050</a> and allow location access, or type your
-          coordinates in. Full setup, OpenSky credentials and Docker options are in the
+          Then open <a href="http://localhost:5050">http://localhost:5050</a> and allow location access, or search for
+          your town. Full setup, OpenSky credentials and Docker options are in the
           <a href="https://github.com/dilshanonline/OpenFlightWall#readme">README</a>.
         </p>
       </div>

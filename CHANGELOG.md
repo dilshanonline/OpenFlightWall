@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+### Added
+- **Redrawn aircraft.** Every plane in the overhead alert, the flight banner and wall mode is now drawn for its actual type, for about 250 types. That means the right engines (two, three or four, under the wing, on the tail or on the rear fuselage), T-tails, winglets and sharklets, the 747's hump, the A380's double deck and the Beluga's bulge. Turboprops, light aircraft, helicopters, military transports and fighters each get their own shapes. Planes are lit and shaded, with blinking beacons, landing gear down on approach, the nose up when climbing, contrails at cruise height, and windows left off on freighters.
+- **Airline colours.** About 70 airlines get their own fin colour and cheatline, with a sharper logo in a badge on the tail. Sub-brands such as BA Shuttle, Lufthansa CityLine and KLM Cityhopper use their parent's colours. Others get a neutral house livery.
+- **A sky that follows the sun.** The overhead alert and wall mode change from day to golden hour, twilight and a starry night, based on the sun at your location. It's worked out in your browser. At night the plane is dimmed to match.
+- **New map icons.** The map shows a top-down silhouette per aircraft family (airliner, wide-body, jumbo, regional jet, business jet, turboprop, light aircraft, helicopter) instead of one ✈ symbol. Big jets are drawn bigger. Parked aircraft are drawn smaller and fainter so a busy airport doesn't turn into one blob, and ground vehicles show as a small dot.
+- **Place search.** The location prompt now has a search box: type a town, city or airport, or paste coordinates like `51.47, -0.45`. It appears straight away, next to the browser's location request, so ignoring that request no longer leaves the page waiting. Search uses Open-Meteo's free service from your browser, and only what you type is sent.
+- **A banner when data is old or missing.** If OpenSky stops answering or its limit runs out, a banner at the top of the page says when the flights shown are from and when the app will retry, and the status dot turns amber. After 5 minutes the flights are dimmed, so a wall screen never looks live when it isn't. Errors now show the reason at every screen width, and a first load that fails explains why instead of leaving the page blank.
+- **Your choices are remembered.** Sound, browser notifications, overhead alert timing, sort and the current view now survive a reload.
+- **Circling alert.** A plane that turns through a full circle within 10 minutes gets a **⟲ Circling** badge on its card, table row and map popup, and one alert (banner, sound, and a notification if they are on), so you can see why that helicopter keeps going round. It is worked out from the positions the page has already seen, with no extra data.
+- **Credits shown as time left.** The OpenSky badge in the header now adds how long your credits last at the current refresh rate, measured across every open page, for example "358 free · ≈3 h left". Hover over it for the rate. ⚙ Settings shows the full breakdown, and when you have no account and less than an hour is left, a banner suggests the free OpenSky account.
+- **Open it from another device.** Start `python app.py` with `OFW_HOST=0.0.0.0` to use it from a TV, Raspberry Pi or phone on your network. `PORT` now works outside Docker too.
+
+### Changed
+- **Wall mode keeps the clock in view.** A plane passing overhead is now featured on the wall itself ("Overhead now") instead of covering it with the full-screen alert, and it stays featured until it has passed. Opening wall mode on a new screen with no location now offers a place search, then returns to the wall.
+- **Notifications are off until you turn them on.** The app no longer asks for notification permission as the page loads. After the first flights appear, a one-time **Get alerts** button asks instead.
+- **The sound ping is only for planes in the air.** Parked and taxiing aircraft no longer ping; a plane taking off does.
+- **Wall mode features planes in the air** before parked ones, ranked like the flight banner.
+- **Background tabs pause** to save OpenSky credits, unless wall mode or notifications are on. They catch up as soon as you return.
+
+### Security
+- OpenSky credentials can now only be changed or cleared from the machine running OpenFlightWall (opened as `http://localhost:5050`), so other devices on your network can't replace them, even through a reverse proxy, and a malicious website can't reach them through DNS rebinding either. Set `OFW_REMOTE_CONFIG=1` to allow it from anywhere.
+- The server now rejects impossible coordinates and limits the radius to 250 km.
+- Requests to hexdb.io, adsbdb.com and OpenSky now identify OpenFlightWall in their User-Agent.
+
 ### Fixed
+- After a change of location, planes from the old area could stay on screen for one refresh and trigger alerts there, and every plane in the new area pinged as new at once. Both are fixed.
+- If the server stops answering, the page now gives up on that refresh after 90 seconds and tries again, instead of freezing.
+- A large, busy area no longer takes minutes to load from scratch: after 20 seconds the server sends the planes it has, and their routes and types fill in on the next refresh. Changing location or radius also stops waiting for the old area's answer.
+- Changing the radius during an OpenSky rate limit no longer empties the screen.
+- Some aircraft were drawn as the wrong kind of plane: the A319neo, BAe 146 and Antonov An-124 and An-148 as helicopters, the C-130 Hercules as a light aircraft, and many business jets, turboprops and military types as airliners. Filters that hide a group (such as Helicopters) now treat them correctly too.
+- AJet flights (callsigns starting `TKJ`) showed as "Tarkim Havacilik" with no logo, because adsbdb.com's airline list predates AJet. They now show as AJet with its logo. Other out-of-date airline names can be corrected the same way.
+- Aircraft near the ground no longer show negative altitudes such as −600 ft. Barometric altitude can read below zero when air pressure is low, so it is now shown as 0.
 - The ⚙ Settings panel said OpenSky credentials never leave your machine. It now says they are stored on the machine running the app and only sent to OpenSky.
 
 ## [1.2.4] - 2026-11-05

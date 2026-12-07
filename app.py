@@ -25,6 +25,7 @@ import math
 import os
 import re
 import threading
+from collections import deque
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -118,6 +119,84 @@ def _record_rate(bucket: str, resp) -> None:
     if ra is not None and ra.lstrip("-").isdigit():
         _opensky_rate["retry_after"] = int(ra)
         _opensky_rate["retry_at"] = now + int(ra)
+
+
+# ── Credit budget ──
+# OpenSky charges /states/all by the area of the box asked for. Burn is counted
+# from our own calls (not from the remaining-credits header), so the daily reset
+# can't distort it; remaining credits still come from the headers above.
+CREDIT_WINDOW_S = 3600        # measure the burn rate over the last hour
+CREDIT_MEASURE_MIN_S = 300    # below this much history, estimate instead
+_credit_log = deque()         # (ts, credits) per OpenSky call that was charged
+_credit_lock = threading.Lock()
+
+
+def opensky_credit_cost(radius_km: float, lat: float) -> int:
+    """Credits one /states/all call costs for this radius (OpenSky's area tiers)."""
+    lat_min, lat_max, lon_min, lon_max = bounding_box(lat, 0.0, radius_km)
+    area = (lat_max - lat_min) * (lon_max - lon_min)   # square degrees
+    if area <= 25:
+        return 1
+    if area <= 100:
+        return 2
+    if area <= 400:
+        return 3
+    return 4
+
+
+def _log_credits(cost: int) -> None:
+    with _credit_lock:
+        _credit_log.append((time.time(), cost))
+
+
+def credit_budget() -> dict:
+    """How fast credits are going and how long the usable ones will last.
+
+    per_hour: credits per hour, measured over the last hour once there is at
+    least CREDIT_MEASURE_MIN_S of history, else estimated from the last call's
+    cost at one call per cache period. hours_left: anonymous credits, plus the
+    account's when one is configured (it is used once anonymous runs out),
+    divided by per_hour. None wherever it can't be known yet; partial=True when
+    hours_left leaves out a bucket whose balance isn't known.
+    """
+    now = time.time()
+    with _credit_lock:
+        while _credit_log and now - _credit_log[0][0] > CREDIT_WINDOW_S:
+            _credit_log.popleft()
+        entries = list(_credit_log)
+
+    per_hour, basis, cost = None, None, None
+    if entries:
+        cost = entries[-1][1]
+        span = now - entries[0][0]
+        if span >= CREDIT_MEASURE_MIN_S:
+            per_hour = sum(c for _, c in entries) * 3600 / span
+            basis = "measured"
+        else:
+            per_hour = cost * 3600 / CACHE_TTL
+            basis = "estimated"
+
+    buckets = [_opensky_rate["anonymous"]["remaining"]]
+    if _creds["client_id"] and _creds["client_secret"]:
+        buckets.append(_opensky_rate["authenticated"]["remaining"])
+    known = [max(b, 0) for b in buckets if b is not None]
+
+    # partial: a usable bucket's balance is unknown (typically an account not
+    # used yet today), so hours_left only counts the known ones: a lower bound.
+    partial = len(known) < len(buckets)
+    hours_left = None
+    if known and not partial and sum(known) == 0:
+        hours_left = 0.0
+    elif known and per_hour and sum(known) > 0:
+        hours_left = sum(known) / per_hour
+
+    return {
+        "per_hour": round(per_hour, 1) if per_hour is not None else None,
+        "hours_left": round(hours_left, 2) if hours_left is not None else None,
+        "partial": partial,
+        "basis": basis,
+        "cost_per_call": cost,
+    }
 
 
 def _load_creds() -> None:
@@ -336,6 +415,8 @@ def fetch_state_vectors(center_lat: float, center_lon: float, radius_km: float) 
             _record_rate("authenticated", resp)
             mode = "authenticated"
     _opensky_rate["last_mode"] = mode
+    if resp.ok:
+        _log_credits(opensky_credit_cost(radius_km, center_lat))
 
     if resp.status_code == 429:
         raise OpenSkyRateLimit(
@@ -453,6 +534,40 @@ def _airport_summary(ap: dict) -> dict:
     }
 
 
+# adsbdb's airline table is community data and sometimes out of date, e.g. it
+# still names ICAO code TKJ "Tarkim Havacilik" with no IATA code, though AJet
+# has flown under TKJ since 2024. Hand-written corrections (our own data, not
+# copied from adsbdb), keyed by ICAO airline code. Report errors upstream too,
+# and remove an entry once adsbdb is fixed.
+AIRLINE_OVERRIDES = {
+    "TKJ": {"name": "AJet", "iata": "VF"},
+}
+_no_iata_reported = set()
+
+
+def _apply_airline_override(icao: str, result: dict) -> dict:
+    fix = AIRLINE_OVERRIDES.get(icao)
+    if not fix:
+        return result
+    out = dict(result)
+    if not result["airline_iata"]:
+        # adsbdb's flight number lacks the airline prefix when it has no IATA
+        # code ("9BR" for TKJ9BR); the real one can't be derived, so drop it.
+        out["flight_iata"] = ""
+    out.update(airline_name=fix["name"], airline_iata=fix["iata"], airline_callsign="")
+    return out
+
+
+def _note_missing_iata(icao: str, name: str) -> None:
+    """FLASK_DEBUG=1 only: list airlines adsbdb gives no IATA code for, once each.
+    Many are real (cargo, charter, military), but a stale name often shows up here."""
+    if os.environ.get("FLASK_DEBUG") != "1" or not icao or icao in _no_iata_reported:
+        return
+    _no_iata_reported.add(icao)
+    print(f"[airlines] {icao} '{name}' has no IATA code in adsbdb. If the name is "
+          "out of date, add it to AIRLINE_OVERRIDES in app.py.", flush=True)
+
+
 def get_route(callsign: str) -> dict:
     """
     Look up a flight's route + IATA flight number from adsbdb.com (free, keyless).
@@ -485,6 +600,10 @@ def get_route(callsign: str) -> dict:
                 "airline_callsign": airline.get("callsign", "") or "",
                 "airline_iata": airline.get("iata", "") or "",
             }
+            icao = airline.get("icao") or extract_airline_icao(callsign)
+            if result["airline_name"] and not result["airline_iata"] and icao not in AIRLINE_OVERRIDES:
+                _note_missing_iata(icao, result["airline_name"])
+            result = _apply_airline_override(icao, result)
     except Exception:
         pass
 
@@ -870,6 +989,7 @@ def get_config():
             "authenticated": _opensky_rate["authenticated"]["remaining"],
             "last_mode": _opensky_rate["last_mode"],
             "retry_after": _opensky_rate["retry_after"],
+            "budget": credit_budget(),
         },
     })
 

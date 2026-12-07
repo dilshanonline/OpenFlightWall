@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Place search.** The location prompt now has a search box: type a town, city or airport, or paste coordinates like `51.47, -0.45`. It appears straight away, next to the browser's location request, so ignoring that request no longer leaves the page waiting. Search uses Open-Meteo's free service from your browser, and only what you type is sent.
 - **A banner when data is old or missing.** If OpenSky stops answering or its limit runs out, a banner at the top of the page says when the flights shown are from and when the app will retry, and the status dot turns amber. After 5 minutes the flights are dimmed, so a wall screen never looks live when it isn't. Errors now show the reason at every screen width, and a first load that fails explains why instead of leaving the page blank.
 - **Your choices are remembered.** Sound, browser notifications, overhead alert timing, sort and the current view now survive a reload.
+- **Circling alert.** A plane that turns through a full circle within 10 minutes gets a **⟲ Circling** badge on its card, table row and map popup, and one alert (banner, sound, and a notification if they are on), so you can see why that helicopter keeps going round. It is worked out from the positions the page has already seen, with no extra data.
+- **Credits shown as time left.** The OpenSky badge in the header now adds how long your credits last at the current refresh rate, measured across every open page, for example "358 free · ≈3 h left". Hover over it for the rate. ⚙ Settings shows the full breakdown, and when you have no account and less than an hour is left, a banner suggests the free OpenSky account.
 - **Open it from another device.** Start `python app.py` with `OFW_HOST=0.0.0.0` to use it from a TV, Raspberry Pi or phone on your network. `PORT` now works outside Docker too.
 
 ### Changed
@@ -25,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Requests to hexdb.io, adsbdb.com and OpenSky now identify OpenFlightWall in their User-Agent.
 
 ### Fixed
+- AJet flights (callsigns starting `TKJ`) showed as "Tarkim Havacilik" with no logo, because adsbdb.com's airline list predates AJet. They now show as AJet with its logo. Other out-of-date airline names can be corrected the same way.
 - Aircraft near the ground no longer show negative altitudes such as −600 ft. Barometric altitude can read below zero when air pressure is low, so it is now shown as 0.
 - The ⚙ Settings panel said OpenSky credentials never leave your machine. It now says they are stored on the machine running the app and only sent to OpenSky.
 

@@ -748,6 +748,7 @@
     }
     .badge-alert { background: #f8514926; color: #ff7b72; border: 1px solid #f8514966; }
     .badge-watch { background: #58a6ff1f; color: #79c0ff; border: 1px solid #58a6ff4d; }
+    .badge-circle { background: #d2992226; color: #e3b341; border: 1px solid #d2992266; }
     .card-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.3rem; }
     .plane-icon.emergency { color: #f85149; filter: drop-shadow(0 0 6px #f85149); }
     .modal { max-height: calc(100dvh - 2rem); overflow-y: auto; }
@@ -1766,7 +1767,7 @@
           ${heroLogoHtml}
           <div>
             <div class="hero-title">${esc(airlineName)}</div>
-            <div class="hero-sub">${[idText, aircraftLabel, f.registration].filter(Boolean).map(esc).join(' · ')} ${phaseChip(f)}</div>
+            <div class="hero-sub">${[idText, aircraftLabel, f.registration].filter(Boolean).map(esc).join(' · ')} ${phaseChip(f)} ${alertBadgesHtml(f)}</div>
           </div>
         </div>
         ${renderRoute(f)}
@@ -2042,6 +2043,17 @@
     }
 
     // Point `km` along `bearing` from lat/lon (inverse of haversine + bearing).
+    // Initial compass bearing from point a to point b ({lat, lon}), in degrees.
+    function bearingBetween(a, b) {
+      const toRad = Math.PI / 180;
+      const φ1 = a.lat * toRad;
+      const φ2 = b.lat * toRad;
+      const Δλ = (b.lon - a.lon) * toRad;
+      const y = Math.sin(Δλ) * Math.cos(φ2);
+      const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+      return (Math.atan2(y, x) / toRad + 360) % 360;
+    }
+
     function destinationPoint(lat, lon, bearing, km) {
       const toRad = (d) => d * Math.PI / 180, toDeg = (r) => r * 180 / Math.PI;
       const d = km / 6371, b = toRad(bearing), p1 = toRad(lat), l1 = toRad(lon);
@@ -2124,15 +2136,56 @@
         h.seen = now;
         const last = h.points[h.points.length - 1];
         if (last && last.lat === f.lat && last.lon === f.lon) return;   // the same fix again
-        h.points.push({ lat: f.lat, lon: f.lon, alt: f.altitude_ft, t: now });
+        h.points.push({ lat: f.lat, lon: f.lon, alt: f.altitude_ft, hdg: f.heading_deg, t: now });
         if (h.points.length > HISTORY_POINTS) h.points.shift();
       });
+      // Circling is worked out once per poll, so rendering stays cheap.
+      flightHistory.forEach((h) => Object.assign(h, turnInWindow(h.points, now)));
       flightHistory.forEach((h, icao) => {
         if (now - h.seen > HISTORY_FORGET_MS) flightHistory.delete(icao);
       });
     }
 
     const historyPoints = (icao) => flightHistory.get(icao)?.points || [];
+
+    // ── Circling ──
+    // Total turn over the last CIRCLE_WINDOW_MS, from the heading at each fix
+    // (or the track between fixes when a heading is missing). A full 360° or
+    // more means the plane went round at least once.
+    const CIRCLE_WINDOW_MS = 10 * 60_000;
+    const CIRCLE_MIN_POINTS = 6;
+    const CIRCLE_MAX_GAP_MS = 2 * 60_000;   // a longer gap breaks the run
+
+    const signedTurn = (from, to) => ((to - from + 540) % 360) - 180;
+
+    function turnInWindow(points, now) {
+      let turn = 0;
+      let count = 0;
+      let spanMs = 0;
+      for (let i = points.length - 1; i > 0; i--) {
+        const b = points[i];
+        const a = points[i - 1];
+        if (now - a.t > CIRCLE_WINDOW_MS || b.t - a.t > CIRCLE_MAX_GAP_MS) break;
+        // Heading at each fix when both have one; else the track through three fixes.
+        let delta = null;
+        if (a.hdg != null && b.hdg != null) {
+          delta = signedTurn(a.hdg, b.hdg);
+        } else if (i > 1 && now - points[i - 2].t <= CIRCLE_WINDOW_MS) {
+          const p = points[i - 2];
+          delta = signedTurn(bearingBetween(p, a), bearingBetween(a, b));
+        }
+        if (delta != null) turn += delta;
+        count += 1;
+        spanMs = now - a.t;
+      }
+      return { turnDeg: Math.abs(turn), turnPoints: count + 1, turnSpanMs: spanMs };
+    }
+
+    function isCircling(f) {
+      if (f.on_ground) return false;
+      const h = flightHistory.get(f.icao24);
+      return Boolean(h && h.turnPoints >= CIRCLE_MIN_POINTS && h.turnDeg >= 360);
+    }
 
     // ── Map labels ──
     const LS_MAP_LABELS = 'ofw:mapLabels';
@@ -2516,6 +2569,11 @@
         badges.push(`<span class="badge badge-alert" title="Squawk ${esc(f.squawk)}">⚠ ${esc(ALERT_SQUAWKS[f.squawk])}</span>`);
       }
       if (watchMatches(f).length) badges.push('<span class="badge badge-watch">★ Watchlist</span>');
+      if (isCircling(f)) {
+        const h = flightHistory.get(f.icao24);
+        const mins = Math.max(1, Math.round(h.turnSpanMs / 60_000));
+        badges.push(`<span class="badge badge-circle" title="Turned through ${Math.round(h.turnDeg)}° in the last ${mins} min">⟲ Circling</span>`);
+      }
       return badges.join(' ');
     }
 
@@ -2524,6 +2582,9 @@
       const reasons = watchMatches(f).map((entry) => ({
         key: `${f.icao24}|watch:${entry.text}`, kind: 'watch', title: `Watchlist: ${entry.text}`,
       }));
+      if (isCircling(f)) {
+        reasons.push({ key: `${f.icao24}|circling`, kind: 'circling', title: 'Circling' });
+      }
       if (isEmergency(f)) {
         reasons.unshift({
           key: `${f.icao24}|squawk:${f.squawk}`, kind: 'squawk',
@@ -2569,6 +2630,7 @@
       }
     }
 
+    const ALERT_ICONS = { squawk: '⚠', watch: '★', circling: '⟲' };
     function renderAlertToast() {
       const toast = document.getElementById('alert-toast');
       const alerts = [...activeAlerts.values()].sort((a, b) => (a.kind === 'squawk' ? -1 : 0) - (b.kind === 'squawk' ? -1 : 0));
@@ -2576,7 +2638,7 @@
       toast.classList.toggle('watch-only', alerts.every((a) => a.kind !== 'squawk'));
       const MAX_SHOWN = 4;
       document.getElementById('alert-list').innerHTML =
-        alerts.slice(0, MAX_SHOWN).map((a) => `<li><b>${a.kind === 'squawk' ? '⚠' : '★'} ${esc(a.title)}</b><br>${esc(a.text)}</li>`).join('')
+        alerts.slice(0, MAX_SHOWN).map((a) => `<li><b>${ALERT_ICONS[a.kind] || '★'} ${esc(a.title)}</b><br>${esc(a.text)}</li>`).join('')
         + (alerts.length > MAX_SHOWN ? `<li class="at-more">and ${alerts.length - MAX_SHOWN} more</li>` : '');
     }
 
@@ -2689,7 +2751,7 @@
 
       return `
         <h1>${logoHtml}<span>${esc(airlineName)}</span></h1>
-        <div class="oh-sub">${esc([idText, aircraftLabel, f.registration].filter(Boolean).join(' · '))} ${phaseChip(f)}</div>
+        <div class="oh-sub">${esc([idText, aircraftLabel, f.registration].filter(Boolean).join(' · '))} ${phaseChip(f)} ${alertBadgesHtml(f)}</div>
         ${renderRoute(f)}
         ${renderProgress(f)}
         <div class="oh-stats">${[
@@ -3148,12 +3210,17 @@
 
     // One banner at the top of #main for stale data, errors and the alerts
     // offer. Callers pass escaped HTML.
+    // kind sets the style and how it clears: 'stale'/'error' clear on the next
+    // fresh load; 'info' (blue) and 'warn' (amber) stay until dismissed.
+    // id names what is showing, so a more important notice can replace it.
     let noticeKind = null;
-    function showNotice(kind, html) {
+    let noticeId = null;
+    function showNotice(kind, html, id = kind) {
       const el = document.getElementById('notice');
       el.className = `notice show ${kind}`;
       el.innerHTML = html;
       noticeKind = kind;
+      noticeId = id;
     }
     function clearNotice(...kinds) {
       if (kinds.length && !kinds.includes(noticeKind)) return;
@@ -3161,6 +3228,7 @@
       el.className = 'notice';
       el.innerHTML = '';
       noticeKind = null;
+      noticeId = null;
     }
 
     const ACCOUNT_LINK = ' <button class="link" onclick="openSettings()">Add a free OpenSky account</button> for a higher limit.';
@@ -3271,7 +3339,7 @@
           || Notification.permission !== 'default') return;
       showNotice('info', '<span>🔔 Get a notification when a new flight appears or one passes overhead.</span>'
         + '<button class="primary" onclick="answerAlertsOffer(true)">Turn on</button>'
-        + '<button onclick="answerAlertsOffer(false)">No thanks</button>');
+        + '<button onclick="answerAlertsOffer(false)">No thanks</button>', 'alerts-offer');
     }
     function answerAlertsOffer(yes) {
       lsSet(LS_ALERTS_ASKED, '1');
@@ -3543,19 +3611,62 @@
         document.getElementById(id).disabled = locked;
       }
 
-      // Header badge: show both buckets when a key is set, else just free.
+      // Time left at the current rate (server-measured, shared by every open page).
+      const budget = rate.budget || {};
+      const hoursLeft = budget.hours_left;
+      if (hoursLeft != null) {
+        el.innerHTML += `<br>At this rate: <b>${hoursLeft <= 0 ? 'out of credits' : 'about ' + esc(fmtHoursLeft(hoursLeft, true)) + (budget.partial ? ' or more' : '')}</b>`
+          + (budget.per_hour ? ` <span style="color:#8b949e">(about ${Math.round(budget.per_hour)} credits an hour)</span>` : '');
+      }
+
+      // Header badge: time left, with the raw numbers on hover.
       const badge = document.getElementById('credits');
       const activeRem = active === 'authenticated' ? key : free;
       if (free != null || key != null) {
-        badge.textContent = cfg.configured
-          ? `${fmt(free)} free · ${fmt(key)} key`
-          : `${fmt(free)} free`;
-        badge.className = 'credits' + (activeRem != null && activeRem <= 0 ? ' empty' : activeRem != null && activeRem < 50 ? ' low' : '');
-        badge.title = `OpenSky credits remaining — free (~400/day) and account key (~4000+/day). Currently using: ${active}.`;
+        const keyPart = key == null ? 'key —' : `${key} key`;
+        const numbers = cfg.configured ? `${fmt(free)} free · ${keyPart}` : `${fmt(free)} free`;
+        if (hoursLeft != null) {
+          // Credits, then the time they last at this rate: "358 free · ≈3 h left".
+          badge.textContent = `${numbers} · ` + (hoursLeft <= 0 ? 'out of credits'
+            : `≈${fmtHoursLeft(hoursLeft)}${budget.partial && hoursLeft < 24 ? '+' : ''} left`);
+          badge.className = 'credits' + (hoursLeft <= 0 ? ' empty' : hoursLeft < 1 ? ' low' : '');
+          const measured = budget.basis === 'measured' ? 'measured over the last hour' : 'estimated from the poll rate';
+          badge.title = `OpenSky credits: ${numbers} · using about ${Math.round(budget.per_hour)}/h at this radius (${measured})`
+            + (budget.partial ? '. Plus your account\u2019s credits, which OpenSky reports once they are first used today.' : '')
+            + (budget.cost_per_call > 1 ? `. Each refresh costs ${budget.cost_per_call} credits; a smaller radius costs fewer.` : '');
+        } else {
+          badge.textContent = numbers;
+          badge.className = 'credits' + (activeRem != null && activeRem <= 0 ? ' empty' : activeRem != null && activeRem < 50 ? ' low' : '');
+          badge.title = `OpenSky credits remaining — free (~400/day) and account key (~4000+/day). Currently using: ${active}.`;
+        }
       } else {
         badge.textContent = '';
         badge.className = 'credits';
       }
+      maybeSuggestAccount(cfg);
+    }
+
+    // "3 h", "40 min", "24 h+"; long=true gives "3 h 20 min".
+    function fmtHoursLeft(h, long = false) {
+      if (h >= 24) return '24 h+';
+      const min = Math.max(1, Math.round(h * 60));
+      if (min < 60) return `${min} min`;
+      const hrs = Math.floor(min / 60);
+      const rest = min % 60;
+      return long && rest ? `${hrs} h ${rest} min` : `${Math.round(min / 60)} h`;
+    }
+
+    // Keyless and under an hour left: suggest the free account, once per page load.
+    let accountSuggested = false;
+    function maybeSuggestAccount(cfg) {
+      const h = cfg.rate?.budget?.hours_left;
+      if (DEMO || accountSuggested || cfg.configured || h == null || h <= 0 || h >= 1) return;
+      // More urgent than the alerts offer (which comes back after a later poll),
+      // but never hides a stale-data or error notice.
+      if (noticeKind && noticeId !== 'alerts-offer') return;
+      accountSuggested = true;
+      showNotice('warn', `<span>OpenSky's free credits run out in about ${esc(fmtHoursLeft(h))} at this rate.`
+        + ACCOUNT_LINK + '</span><button onclick="clearNotice(\'warn\')">Dismiss</button>', 'low-credits');
     }
 
     async function loadConfig() {

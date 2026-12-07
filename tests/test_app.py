@@ -140,6 +140,120 @@ class StateVectorTests(unittest.TestCase):
         self.assertEqual(flights[0]["altitude_m"], 0.0)
 
 
+class CreditBudgetTests(unittest.TestCase):
+    def setUp(self):
+        ofw._credit_log.clear()
+        self._rate = {k: (dict(v) if isinstance(v, dict) else v) for k, v in ofw._opensky_rate.items()}
+        self._creds = dict(ofw._creds)
+        ofw._creds.update(client_id="", client_secret="")
+
+    def tearDown(self):
+        ofw._credit_log.clear()
+        ofw._opensky_rate.clear()
+        ofw._opensky_rate.update(self._rate)
+        ofw._creds.clear()
+        ofw._creds.update(self._creds)
+
+    def set_remaining(self, anon, auth=None):
+        ofw._opensky_rate["anonymous"]["remaining"] = anon
+        ofw._opensky_rate["authenticated"]["remaining"] = auth
+
+    def test_cost_tiers(self):
+        self.assertEqual(ofw.opensky_credit_cost(10, 51.47), 1)
+        self.assertEqual(ofw.opensky_credit_cost(250, 51.47), 2)
+        self.assertEqual(ofw.opensky_credit_cost(500, 51.47), 3)
+        self.assertEqual(ofw.opensky_credit_cost(1000, 51.47), 4)
+
+    def test_empty_log(self):
+        self.set_remaining(400)
+        b = ofw.credit_budget()
+        self.assertIsNone(b["per_hour"])
+        self.assertIsNone(b["hours_left"])
+
+    def test_one_call_is_estimated(self):
+        self.set_remaining(240)
+        ofw._log_credits(1)
+        b = ofw.credit_budget()
+        self.assertEqual(b["basis"], "estimated")
+        self.assertEqual(b["per_hour"], 3600 / ofw.CACHE_TTL)
+        self.assertAlmostEqual(b["hours_left"], 240 / (3600 / ofw.CACHE_TTL), places=2)
+
+    def test_measured_rate(self):
+        self.set_remaining(300)
+        now = time.time()
+        ofw._credit_log.extend((now - 1800 + i * 60, 1) for i in range(30))   # 30 credits over 30 min
+        with mock.patch.object(ofw.time, "time", return_value=now):
+            b = ofw.credit_budget()
+        self.assertEqual(b["basis"], "measured")
+        self.assertAlmostEqual(b["per_hour"], 60, delta=0.5)
+        self.assertAlmostEqual(b["hours_left"], 5, delta=0.1)
+
+    def test_key_bucket_counts_only_with_creds(self):
+        self.set_remaining(100, 3900)
+        ofw._log_credits(1)
+        without = ofw.credit_budget()["hours_left"]
+        ofw._creds.update(client_id="id", client_secret="secret")
+        with_key = ofw.credit_budget()["hours_left"]
+        self.assertAlmostEqual(with_key / without, 40, delta=0.5)   # hours_left is rounded
+
+    def test_unknown_key_balance_is_partial(self):
+        ofw._creds.update(client_id="id", client_secret="secret")
+        self.set_remaining(240, None)
+        ofw._log_credits(1)
+        b = ofw.credit_budget()
+        self.assertTrue(b["partial"])
+        self.assertAlmostEqual(b["hours_left"], 2, places=2)
+        self.set_remaining(0, None)
+        self.assertNotEqual(ofw.credit_budget()["hours_left"], 0.0)   # the key may still have credits
+
+    def test_out_of_credits(self):
+        self.set_remaining(0)
+        self.assertEqual(ofw.credit_budget()["hours_left"], 0.0)
+
+    def test_rate_limited_call_is_not_logged(self):
+        resp = mock.Mock(status_code=429, ok=False, headers={})
+        with mock.patch.object(ofw.requests, "get", return_value=resp):
+            with self.assertRaises(ofw.OpenSkyRateLimit):
+                ofw.fetch_state_vectors(51.47, -0.45, 10)
+        self.assertEqual(len(ofw._credit_log), 0)
+
+    def test_successful_call_is_logged(self):
+        resp = mock.Mock(status_code=200, ok=True, headers={})
+        resp.json.return_value = {"time": time.time(), "states": []}
+        with mock.patch.object(ofw.requests, "get", return_value=resp):
+            ofw.fetch_state_vectors(51.47, -0.45, 250)
+        self.assertEqual([c for _, c in ofw._credit_log], [2])
+
+
+class AirlineOverrideTests(unittest.TestCase):
+    def setUp(self):
+        ofw._route_cache.clear()
+
+    def tearDown(self):
+        ofw._route_cache.clear()
+
+    def route_for(self, callsign, airline, callsign_iata):
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = {"response": {"flightroute": {
+            "callsign_iata": callsign_iata, "airline": airline, "origin": None, "destination": None}}}
+        with mock.patch.object(ofw.requests, "get", return_value=resp):
+            return ofw.get_route(callsign)
+
+    def test_ajet_override(self):
+        r = self.route_for("TKJ9BR", {"name": "Tarkim Havacilik", "icao": "TKJ", "iata": None,
+                                      "callsign": "Tarkim"}, "9BR")
+        self.assertEqual(r["airline_name"], "AJet")
+        self.assertEqual(r["airline_iata"], "VF")
+        self.assertEqual(r["flight_iata"], "")          # "9BR" isn't a real flight number
+        self.assertEqual(r["airline_callsign"], "")
+
+    def test_other_airlines_untouched(self):
+        r = self.route_for("BAW117", {"name": "British Airways", "icao": "BAW", "iata": "BA",
+                                      "callsign": "SPEEDBIRD"}, "BA117")
+        self.assertEqual((r["airline_name"], r["airline_iata"], r["flight_iata"]),
+                         ("British Airways", "BA", "BA117"))
+
+
 class GeoTests(unittest.TestCase):
     def test_haversine(self):
         # Heathrow → JFK is about 5,540 km.

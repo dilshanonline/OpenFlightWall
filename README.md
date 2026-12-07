@@ -50,6 +50,7 @@ The screenshots use the replay demo's sample callsigns and routes.
 - **Wall mode** — a full-screen display for a TV, Raspberry Pi or spare monitor: a big clock, the best-placed flights in turn (planes in the air before parked ones) with large aircraft art, and a scrolling ticker of everything else. It keeps the screen awake where the browser allows. Open it with the 🖥 button, or load `http://localhost:5050/?wall=1` (handy with a kiosk-mode browser); press Esc or ✕ to leave.
 - **Works on phones** — on narrow screens the header controls fold into a ☰ panel.
 - **Emergency and watchlist alerts** — a banner, sound and notification when a plane squawks 7500, 7600 or 7700, or matches your [watchlist](#watchlist) of callsigns, registrations, types or airlines. Search and filters never hide an alert.
+- **Circling alert** — a plane that turns through a full circle within 10 minutes (a police helicopter, a survey flight, a plane in a holding pattern) gets a **⟲ Circling** badge and one alert. Worked out from positions already received, so it costs nothing extra.
 - **New-version alert** — tells you when a newer release is out, with a link to what's new (in the browser, and in the console when you start the server). Turn it off with `OFW_UPDATE_CHECK=0`. See [Update notifications](#update-notifications).
 - **Sound ping** — chime when a new airborne flight enters your radius or a plane takes off (**on by default**; toggle in the header). Parked aircraft never ping.
 - **Browser notifications** — desktop notifications for **new flights**, **overhead only**, or **both**. **Off until you turn them on**: after the first flights load, a one-time **Get alerts** button asks for permission, or pick a mode in ⚙ Settings.
@@ -66,6 +67,7 @@ The screenshots use the replay demo's sample callsigns and routes.
 - **Save location** — optional **Save location** checkbox in ⚙ Settings remembers your location in this browser and reuses it on the next visit, so a manually entered lat/lon does not have to be re-typed after every reload. Off by default; unticking it deletes the stored coordinates. The saved copy stays in the browser. The current location is still used to fetch flights (see [Privacy](#privacy)).
 - **Adjustable radius** — change the search radius live from the header.
 - **OpenSky account, in-app** — add optional free OpenSky credentials from a ⚙ Settings panel for a higher rate limit (validated live; no restart).
+- **Credits as time left** — the header badge shows roughly how long your OpenSky credits will last at the current refresh rate next to the credits themselves (for example "358 free · ≈3 h left"), with the burn rate on hover. With no account and under an hour left, a banner suggests the free one.
 - **Free bucket first** — when a key is set, the app uses the free anonymous quota first and only switches to your account key once the free quota is exhausted (maximising your total daily requests).
 - **Credits indicator** — the header shows remaining OpenSky credits for **both** buckets separately (free anonymous ~400/day and your account key ~4000+/day), marking which is currently in use. Updated on each refresh.
 
@@ -352,6 +354,9 @@ Routes and aircraft types are cached server-side for 1 hour (they rarely change)
 
 **A route says "Route unverified"**
 - The plane is far from the line between its listed airports, so the callsign may have been reused and the route may be wrong. It can also appear during a diversion or long detour.
+
+**A flight shows the wrong airline name**
+- Airline names come from adsbdb.com, whose list is community-run and sometimes out of date (it still called AJet "Tarkim Havacilik"). Corrections live in `AIRLINE_OVERRIDES` in `app.py`; open an issue or a PR with the callsign prefix and the right name. Running with `FLASK_DEBUG=1` prints each airline that adsbdb gives no IATA code for, which is where stale names usually show up.
 
 **An aircraft shows a code rather than a full name**
 - That type isn't in the name table yet. Add it to `templates/aircraft_names.js`; PRs are welcome.

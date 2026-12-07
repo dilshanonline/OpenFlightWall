@@ -129,6 +129,17 @@ class ConfigGuardTests(unittest.TestCase):
         self.assertFalse(r.get_json()["writable"])
 
 
+class StateVectorTests(unittest.TestCase):
+    def test_negative_baro_altitude_clamped(self):
+        state = ["abc123", "BAW1    ", "United Kingdom", 0, time.time(), -0.45, 51.47,
+                 -30.5, False, 80.0, 270.0, 8.0, None, None, "1234", False, 0]
+        resp = mock.Mock(status_code=200, headers={})
+        resp.json.return_value = {"time": time.time(), "states": [state]}
+        with mock.patch.object(ofw.requests, "get", return_value=resp):
+            flights = ofw.fetch_state_vectors(51.47, -0.45, 10)
+        self.assertEqual(flights[0]["altitude_m"], 0.0)
+
+
 class GeoTests(unittest.TestCase):
     def test_haversine(self):
         # Heathrow → JFK is about 5,540 km.

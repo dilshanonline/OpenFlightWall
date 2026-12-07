@@ -370,7 +370,9 @@ def fetch_state_vectors(center_lat: float, center_lon: float, radius_km: float) 
             "origin_country": s[2] or "",
             "lat": lat,
             "lon": lon,
-            "altitude_m": s[7],
+            # Barometric altitude reads below zero near the ground when air
+            # pressure is low; a plane can't be below the runway, so show 0.
+            "altitude_m": max(s[7], 0.0) if s[7] is not None else None,
             "on_ground": bool(s[8]),
             "velocity_ms": s[9],
             "heading_deg": s[10],

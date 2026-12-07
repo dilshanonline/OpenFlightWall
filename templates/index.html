@@ -1218,7 +1218,9 @@
     let units = { system: 'aviation', distance: 'km' };
 
     const altUnit = () => (units.system === 'metric' ? 'm' : 'ft');
-    const altNum = (ft) => Math.round(altUnit() === 'm' ? ft / FT_PER_M : ft);
+    // Clamped at 0: barometric altitude dips below zero near the ground in low
+    // pressure (the server clamps too; this covers older data and the demo).
+    const altNum = (ft) => Math.round(Math.max(ft, 0) / (altUnit() === 'm' ? FT_PER_M : 1));
     const fmtAlt = (ft) => (ft == null ? null : `${altNum(ft)} ${altUnit()}`);
     const speedUnit = () => (units.system === 'aviation' ? 'kts' : 'km/h');
     const speedNum = (f) => (units.system === 'aviation' ? Math.round(f.speed_kts) : f.speed_kmh);

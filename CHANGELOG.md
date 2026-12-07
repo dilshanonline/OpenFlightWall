@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Requests to hexdb.io, adsbdb.com and OpenSky now identify OpenFlightWall in their User-Agent.
 
 ### Fixed
+- Aircraft near the ground no longer show negative altitudes such as −600 ft. Barometric altitude can read below zero when air pressure is low, so it is now shown as 0.
 - The ⚙ Settings panel said OpenSky credentials never leave your machine. It now says they are stored on the machine running the app and only sent to OpenSky.
 
 ## [1.2.4] - 2026-11-05

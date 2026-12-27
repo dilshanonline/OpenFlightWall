@@ -59,7 +59,7 @@ The screenshots use the replay demo's sample callsigns and routes.
 - **Readable map** — altitude colours with a legend, optional callsign labels, keep a plane centred, and an altitude chart in each popup.
 - **Keyboard shortcuts** — `/` search, `V` next view, `L` labels, `C` keep centred.
 - **Table view** — click a column to sort (your choice is remembered), or a flight to open it on the map. On phones, the Reg, Heading and Squawk columns are hidden.
-- **Search and filters** — search by callsign, registration, type, airline, airport or squawk, and filter by aircraft category (airliners, business jets, turboprops, light aircraft, helicopters), altitude and airline. Filters are remembered and also apply to wall mode and the flight banner; search is temporary and only narrows the cards, table and map.
+- **Search and filters** — search by callsign, registration, type, airline, airport or squawk, and filter by aircraft category (airliners, business jets, turboprops, light aircraft, helicopters), altitude and airline. Filters are remembered and also apply to wall mode and the flight banner. Tick **Alerts follow filters** in the Filters panel to make the overhead alert and the new-flight ping and notification skip planes the filters hide (off by default); search is temporary and only narrows the cards, table and map.
 - **Flight phase and units** — climbing, cruising, on approach and so on, with a choice of aviation, metric or mixed units and km, miles or nautical miles (⚙ Settings).
 - **Sort** — sort by distance / most overhead / altitude / airline, and a hide-on-ground toggle (labelled header controls). The **Hide ground** toggle is remembered across reloads.
 - **Climb/descent + squawk** — ▲/▼ vertical-rate indicator and transponder squawk code.

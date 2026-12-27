@@ -422,6 +422,7 @@
     .filters-pop fieldset { border: 0; margin: 0 0 0.7rem; padding: 0; }
     .filters-pop legend { padding: 0; margin-bottom: 0.35rem; color: #e6edf3; font-weight: 600; }
     .filters-pop .f-classes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 0.5rem; }
+    .filters-pop .f-alerts { display: block; margin-bottom: 0.7rem; }
     .filters-pop .f-range { display: flex; align-items: center; gap: 0.4rem; }
     .filters-pop input[type="number"], .filters-pop input[type="text"] {
       width: 100%; min-width: 0; box-sizing: border-box; background: #0d1117; border: 1px solid #30363d;
@@ -781,6 +782,11 @@
     }
     .alert-toast.show { display: flex; animation: fadein 0.3s ease; }
     body.wall-mode .alert-toast { top: 1rem; }
+    /* An open header drop-down (Filters, or the ☰ panel) draws over the toast
+       instead of under it. Not while the overhead alert is up: that covers the
+       header, and the toast must stay above it. */
+    body:not(:has(#overhead.show)):has(#filters-pop:not([hidden])) .alert-toast,
+    body:not(:has(#overhead.show)):has(#controls.open) .alert-toast { z-index: 450; }
     .alert-toast.watch-only { background: #161b22; border-color: #30363d; border-left-color: #58a6ff; }
     .alert-toast ul { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
     .alert-toast li + li { margin-top: 0.35rem; }
@@ -960,6 +966,8 @@
             <legend>Airline</legend>
             <input id="f-airline" type="text" placeholder="Name or code" aria-label="Airline name or code" oninput="onFiltersChange()">
           </fieldset>
+          <label class="f-alerts" title="The overhead alert and the new-flight ping and notification skip planes these filters hide. Emergency, watchlist and circling alerts always fire.">
+            <input id="f-alerts" type="checkbox" onchange="onAlertsFollowFilters(this.checked)"> Alerts follow filters</label>
           <button class="ctrl" onclick="clearFilters()">Clear filters</button>
         </div>
       </div>
@@ -1317,6 +1325,7 @@
       { id: 'heli', label: 'Helicopters', classes: ['heli'] },
       { id: 'unknown', label: 'Unknown', classes: [] },
     ];
+    const LS_ALERTS_FILTERED = 'ofw:alertsFollowFilters';
     const NO_FILTERS = () => ({ hidden: [], altMinFt: null, altMaxFt: null, airline: '' });
     let filters = NO_FILTERS();
 
@@ -1341,6 +1350,22 @@
             && !(f.airline_name || '').toUpperCase().includes(q)) return false;
       }
       return true;
+    }
+
+    // Opt-in: the overhead alert and the new-flight ping only count planes that
+    // pass the filters. Emergency, watchlist and circling alerts never use this.
+    let alertsFollowFilters = false;
+    const alertFlights = () => (alertsFollowFilters ? latestFlights.filter(passesFilters) : latestFlights);
+
+    // After a filter change, planes that now pass must not ping as "new".
+    function resyncKnownAirborne() {
+      knownAirborne = new Set(alertFlights().filter((f) => !f.on_ground).map((f) => f.icao24));
+    }
+
+    function onAlertsFollowFilters(on) {
+      alertsFollowFilters = on;
+      prefSet(LS_ALERTS_FILTERED, on ? '1' : '0', '0');
+      resyncKnownAirborne();
     }
 
     const activeFilterCount = () => [
@@ -1381,6 +1406,7 @@
       };
       lsSet(LS_FILTERS, activeFilterCount() ? JSON.stringify(filters) : null);
       updateFiltersButton();
+      resyncKnownAirborne();
       refreshUI();
     }
 
@@ -1388,6 +1414,7 @@
       filters = NO_FILTERS();
       lsSet(LS_FILTERS, null);
       syncFilterInputs();
+      resyncKnownAirborne();
       refreshUI();
     }
 
@@ -1404,6 +1431,8 @@
           };
         }
       } catch { /* malformed: start with no filters */ }
+      alertsFollowFilters = prefGet(LS_ALERTS_FILTERED, '0') === '1';
+      document.getElementById('f-alerts').checked = alertsFollowFilters;
       syncFilterInputs();
     }
 
@@ -2793,7 +2822,7 @@
     // Only airborne aircraft count: parked planes never ping, and a take-off
     // pings once as the plane leaves the ground.
     function checkNewFlights() {
-      const airborne = latestFlights.filter((f) => !f.on_ground);
+      const airborne = alertFlights().filter((f) => !f.on_ground);
       const newOnes = [];
       if (newFlightsPrimed) {
         for (const f of airborne) {
@@ -2829,7 +2858,7 @@
     }
 
     function checkOverhead() {
-      const cand = latestFlights
+      const cand = alertFlights()
         .filter((f) => !f.on_ground && f.distance_km != null && f.distance_km <= OVERHEAD_KM)
         .sort((a, b) => a.distance_km - b.distance_km)[0];
       const overlay = document.getElementById('overhead');

@@ -75,6 +75,9 @@
     .demo-banner .primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
     .demo-banner .demo-close { position: absolute; top: 0.35rem; right: 0.45rem; background: none; border: none; color: #8b949e; }
     body.wall-mode .demo-banner { display: none; }
+    /* An open header drop-down (the ☰ panel or Filters) draws over the banner. */
+    body:has(#controls.open) .demo-banner,
+    body:has(#filters-pop:not([hidden])) .demo-banner { z-index: 450; }
   `;
   document.head.appendChild(style);
 

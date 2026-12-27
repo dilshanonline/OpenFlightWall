@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- **Alerts follow filters** (optional). Tick the new box in the Filters panel and the overhead alert, the new-flight ping and their notifications skip planes your filters hide. For example, set an altitude range of 2,500 to 4,500 ft to be alerted only to low traffic. It is off by default, and emergency, watchlist and circling alerts always fire. ([#21](https://github.com/dilshanonline/OpenFlightWall/issues/21))
+
+### Fixed
+- The emergency and watchlist banner no longer covers the open Filters panel, or the ☰ menu on narrow screens. The panel now draws over the banner until it is closed.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

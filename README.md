@@ -158,6 +158,7 @@ Location and radius are set in the browser (no config file needed):
 | Watchlist | ⚙ Settings | See [Watchlist](#watchlist) |
 | Sound | 🔔 button in the header | On by default and remembered; browsers need one click on the page before the first ping |
 | Filters, sort, Hide ground, view | Header | All remembered in this browser |
+| Alerts follow filters | Filters panel in the header | Off by default. When ticked, the overhead alert and the new-flight ping and notification skip planes your filters hide. Emergency, watchlist and circling alerts always fire. Remembered |
 
 The only server-side settings are optional environment variables (or a `.env` file — see `.env.example`):
 
